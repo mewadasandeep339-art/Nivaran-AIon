@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nivaran AI — Madhya Pradesh District-Wise Grievance Analytics (DEMO)</title>
+  <meta
+    name="description"
+    content="Nivaran AI: From Complaints to Solutions with AI. Madhya Pradesh (55 Districts) public grievance analytics hackathon prototype using fictional DEMO DATA."
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Prominent Demo Data & Non-Affiliation Notice -->
+  <div class="demo-banner" role="region" aria-label="Demo Data Notice">
+    <span class="demo-badge">DEMO DATA</span>
+    <span class="demo-text">
+      <strong>Madhya Pradesh (55 Districts) Prototype:</strong> All complaint records, counts, and AI insights are
+      <strong>fictional simulated DEMO DATA</strong> — not connected to CM Helpline 181 or any official government database.
+    </span>
+  </div>
+
+  <div class="app-shell">
+    <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+    <!-- Sidebar Navigation -->
+    <aside id="sidebar" class="sidebar" aria-label="Primary Navigation">
+      <div class="sidebar-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L3 7v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V7l-9-5z" />
+            <path d="M9 12l2 2 4-4" />
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <span class="brand-name">Nivaran AI</span>
+          <span class="brand-tagline">From Complaints to Solutions with AI</span>
+        </div>
+        <button id="closeSidebarBtn" class="icon-btn mobile-only" aria-label="Close navigation menu" type="button">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="state-pill-box">
+        <span class="state-pill-title">Madhya Pradesh · India</span>
+        <span class="state-pill-sub">मध्य प्रदेश · 55 Districts (DEMO)</span>
+      </div>
+
+      <div class="sidebar-section-label">COMMAND CENTER</div>
+      <nav class="sidebar-nav">
+        <button class="nav-item active" data-view="overview" type="button">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="7" rx="1.5" />
+            <rect x="14" y="3" width="7" height="7" rx="1.5" />
+            <rect x="3" y="14" width="7" height="7" rx="1.5" />
+            <rect x="14" y="14" width="7" height="7" rx="1.5" />
+          </svg>
+          <span>MP State Overview</span>
+        </button>
+
+        <button class="nav-item" data-view="register" type="button">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+          </svg>
+          <span>Register Complaint</span>
+        </button>
+
+        <button class="nav-item" data-view="districts" type="button">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+            <circle cx="12" cy="10" r="3" />
+          </svg>
+          <span>MP 55 Districts</span>
+        </button>
+
+        <button class="nav-item" data-view="departments" type="button">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 21h18" />
+            <path d="M5 21V7l8-4v18" />
+            <path d="M19 21V11l-6-4" />
+            <path d="M9 9v.01" />
+            <path d="M9 13v.01" />
+            <path d="M9 17v.01" />
+          </svg>
+          <span>Department Analytics</span>
+        </button>
+
+        <button class="nav-item" data-view="complaints" type="button">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+            <line x1="16" y1="13" x2="8" y2="13" />
+            <line x1="16" y1="17" x2="8" y2="17" />
+          </svg>
+          <span>Complaints Registry</span>
+        </button>
+
+        <button class="nav-item" data-view="insights" type="button">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2a7 7 0 0 0-4 12.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26A7 7 0 0 0 12 2z" />
+            <path d="M9 21h6" />
+          </svg>
+          <span>AI Insights &amp; Root Causes</span>
+        </button>
+
+        <button class="nav-item" data-view="notifications" type="button">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+          </svg>
+          <span>Notifications</span>
+          <span id="navNotifBadge" class="nav-badge">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="demo-info-card">
+          <div class="demo-info-header">
+            <span id="backendStatusDot" class="pulse-dot" aria-hidden="true"></span>
+            <span id="backendStatusText">LocalStorage Demo Mode</span>
+          </div>
+          <p>Centralized 55-district MP config with FastAPI + SQLite sync &amp; localStorage fallback. No official govt database link.</p>
+          <button id="resetDemoBtn" class="btn btn-outline btn-sm btn-full" type="button">
+            Reset Demo Dataset
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="main-wrapper">
+      <!-- Top Header -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="mobileMenuBtn" class="icon-btn mobile-only" aria-label="Open navigation menu" type="button">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+          </button>
+          <div class="topbar-title-group">
+            <div class="title-row">
+              <h1 id="pageTitle">Madhya Pradesh Overview</h1>
+              <span id="scopeBadge" class="pill-tag pill-blue">All Madhya Pradesh</span>
+              <span class="pill-tag pill-subtle">DEMO DATA</span>
+            </div>
+            <p id="pageSubtitle">From Complaints to Solutions with AI — District-wise grievance analytics across Madhya Pradesh, India</p>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <div class="search-box">
+            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <input
+              id="globalSearchInput"
+              type="search"
+              placeholder="Search ID, citizen, district, issue..."
+              aria-label="Search demo complaints"
+            />
+          </div>
+
+          <div class="lang-display-wrap" title="District Name Display Language">
+            <label class="sr-only" for="districtDisplayLang">District Display Language</label>
+            <select id="districtDisplayLang" class="compact-select">
+              <option value="bilingual">EN + हिन्दी</option>
+              <option value="en">English Only</option>
+              <option value="hi">हिन्दी Only</option>
+            </select>
+          </div>
+
+          <button id="openRegisterBtn" class="btn btn-primary" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            <span>Register Complaint</span>
+          </button>
+
+          <button id="exportCsvBtn" class="btn btn-outline" type="button" title="Download filtered demo records as CSV">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span class="hide-sm">Export CSV</span>
+          </button>
+
+          <button id="topbarNotifBtn" class="icon-btn notif-trigger" aria-label="View notifications" type="button">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+              <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+            </svg>
+            <span id="topbarNotifBadge" class="notif-dot-count">0</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Global Filter Bar with Searchable 55-District Combobox -->
+      <section id="filterBar" class="filter-bar" aria-label="Madhya Pradesh Dashboard Filters">
+        <div class="filter-controls">
+          <!-- Searchable District Combobox -->
+          <div class="filter-field district-combobox-field">
+            <label for="filterDistrictBtn">District (55 MP Districts)</label>
+            <div id="filterDistrictCombobox" class="combobox">
+              <button
+                id="filterDistrictBtn"
+                class="combobox-trigger"
+                type="button"
+                aria-haspopup="listbox"
+                aria-expanded="false"
+              >
+                <span id="filterDistrictLabel">All Madhya Pradesh</span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+              <div id="filterDistrictMenu" class="combobox-menu hidden" role="listbox" aria-label="Select Madhya Pradesh District">
+                <div class="combobox-search-wrap">
+                  <input
+                    id="filterDistrictSearch"
+                    type="search"
+                    placeholder="Type English or हिन्दी district name..."
+                    aria-label="Filter district list"
+                  />
+                </div>
+                <div id="filterDistrictOptions" class="combobox-options"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="filter-field">
+            <label for="filterDepartment">Department</label>
+            <select id="filterDepartment">
+              <option value="all">All Departments</option>
+            </select>
+          </div>
+
+          <div class="filter-field">
+            <label for="filterCategory">Category</label>
+            <select id="filterCategory">
+              <option value="all">All Categories</option>
+            </select>
+          </div>
+
+          <div class="filter-field">
+            <label for="filterStatus">Status</label>
+            <select id="filterStatus">
+              <option value="all">All Statuses</option>
+              <option value="open">Pending / Open (Unresolved)</option>
+              <option value="Pending">Pending Only</option>
+              <option value="In Progress">In Progress</option>
+              <option value="Escalated">Escalated</option>
+              <option value="Resolved">Resolved</option>
+            </select>
+          </div>
+
+          <div class="filter-field">
+            <label for="filterLanguage">Language</label>
+            <select id="filterLanguage">
+              <option value="all">All Languages</option>
+              <option value="English">English</option>
+              <option value="Hindi">Hindi</option>
+            </select>
+          </div>
+
+          <button id="filterRepeatBtn" class="btn btn-toggle" type="button" aria-pressed="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="17 1 21 5 17 9" />
+              <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+              <polyline points="7 23 3 19 7 15" />
+              <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+            </svg>
+            <span>Repeat Only</span>
+          </button>
+
+          <button id="resetFiltersBtn" class="btn btn-ghost" type="button">
+            All Madhya Pradesh
+          </button>
+        </div>
+        <div id="activeFilterSummary" class="filter-summary">
+          Showing All Madhya Pradesh demo records
+        </div>
+      </section>
+
+      <!-- Main Dashboard Content -->
+      <main id="dashboardMain" class="dashboard-main">
+        <!-- 1. KPI Summary Cards -->
+        <section id="kpiSection" class="kpi-grid" aria-label="Madhya Pradesh Complaint Summary Metrics">
+          <button class="kpi-card" data-kpi-filter="all" type="button">
+            <div class="kpi-top">
+              <span id="kpiTotalLabel" class="kpi-label">Total Complaints (MP)</span>
+              <span class="kpi-icon kpi-icon-blue" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                </svg>
+              </span>
+            </div>
+            <div id="kpiTotalValue" class="kpi-value">0</div>
+            <div class="kpi-bottom">
+              <span id="kpiTotalMeta" class="kpi-meta">Simulated DEMO DATA</span>
+              <span class="kpi-cta">View All &rarr;</span>
+            </div>
+          </button>
+
+          <button class="kpi-card" data-kpi-filter="Resolved" type="button">
+            <div class="kpi-top">
+              <span class="kpi-label">Resolved Complaints</span>
+              <span class="kpi-icon kpi-icon-green" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                  <polyline points="22 4 12 14.01 9 11.01" />
+                </svg>
+              </span>
+            </div>
+            <div id="kpiResolvedValue" class="kpi-value">0</div>
+            <div class="kpi-bottom">
+              <span id="kpiResolvedMeta" class="kpi-meta">0% demo resolution rate</span>
+              <span class="kpi-cta">Filter &rarr;</span>
+            </div>
+          </button>
+
+          <button class="kpi-card" data-kpi-filter="Pending" type="button">
+            <div class="kpi-top">
+              <span class="kpi-label">Pending Complaints</span>
+              <span class="kpi-icon kpi-icon-amber" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10" />
+                  <polyline points="12 6 12 12 16 14" />
+                </svg>
+              </span>
+            </div>
+            <div id="kpiPendingValue" class="kpi-value">0</div>
+            <div class="kpi-bottom">
+              <span id="kpiPendingMeta" class="kpi-meta">Open / Escalated SLA</span>
+              <span class="kpi-cta">Filter &rarr;</span>
+            </div>
+          </button>
+
+          <button class="kpi-card" data-kpi-filter="repeat" type="button">
+            <div class="kpi-top">
+              <span class="kpi-label">Repeat Complaints</span>
+              <span class="kpi-icon kpi-icon-red" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="23 4 23 10 17 10" />
+                  <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                </svg>
+              </span>
+            </div>
+            <div id="kpiRepeatValue" class="kpi-value">0</div>
+            <div class="kpi-bottom">
+              <span id="kpiRepeatMeta" class="kpi-meta">Recurring pattern flags</span>
+              <span class="kpi-cta">Inspect &rarr;</span>
+            </div>
+          </button>
+        </section>
+
+        <!-- 2. Analytics Charts: Department-wise & District Comparison / Top 10 -->
+        <section id="analyticsSection" class="analytics-grid" aria-label="Madhya Pradesh Department and District Analytics">
+          <!-- Department-wise Complaint Analytics -->
+          <article id="deptChartCard" class="card">
+            <div class="card-header">
+              <div>
+                <h2 id="deptChartTitle" class="card-title">Department-wise Complaints across MP</h2>
+                <p id="deptChartSubtitle" class="card-subtitle">Total vs. Resolved vs. Repeat complaints (click a bar to filter)</p>
+              </div>
+              <span class="pill-tag pill-subtle">DEMO DATA</span>
+            </div>
+            <div class="chart-legend">
+              <span class="legend-item"><i class="swatch swatch-blue"></i>Total</span>
+              <span class="legend-item"><i class="swatch swatch-teal"></i>Resolved</span>
+              <span class="legend-item"><i class="swatch swatch-coral"></i>Repeat</span>
+            </div>
+            <div class="chart-container">
+              <canvas id="deptChartCanvas" aria-label="Department-wise complaint bar chart"></canvas>
+              <div id="deptChartTooltip" class="chart-tooltip" role="status" aria-hidden="true"></div>
+            </div>
+            <div id="deptSummaryList" class="mini-breakdown"></div>
+          </article>
+
+          <!-- District Comparison & Top 10 Recurring Districts -->
+          <article id="districtChartCard" class="card">
+            <div class="card-header">
+              <div>
+                <h2 id="districtChartTitle" class="card-title">District Comparison &amp; Top 10 Recurring Issues</h2>
+                <p id="districtChartSubtitle" class="card-subtitle">Highest-load MP districts by volume &amp; repeat density (click bar to select district)</p>
+              </div>
+              <span class="pill-tag pill-subtle">DEMO DATA</span>
+            </div>
+            <div class="chart-legend">
+              <span class="legend-item"><i class="swatch swatch-navy"></i>Total Volume</span>
+              <span class="legend-item"><i class="swatch swatch-amber"></i>Repeat Issues</span>
+            </div>
+            <div class="chart-container">
+              <canvas id="districtChartCanvas" aria-label="Madhya Pradesh district comparison chart"></canvas>
+              <div id="districtChartTooltip" class="chart-tooltip" role="status" aria-hidden="true"></div>
+            </div>
+            <div class="subpanel-block">
+              <div class="subpanel-header">
+                <h3 id="subpanelListTitle" class="subpanel-title">Top 10 Districts with Recurring Issues</h3>
+                <span class="subpanel-note">Click to drill into district</span>
+              </div>
+              <div id="top10RecurringGrid" class="district-health-grid"></div>
+            </div>
+          </article>
+        </section>
+
+        <!-- 3. All 55 Madhya Pradesh Districts Directory (State-Level Matrix & Stats Table) -->
+        <section id="allDistrictsSection" class="all-districts-section" aria-label="Madhya Pradesh District Management Module">
+          <article class="card">
+            <div class="card-header table-header">
+              <div>
+                <div class="title-row">
+                  <h2 class="card-title">Madhya Pradesh District Management (All 55 Districts)</h2>
+                  <span id="districtDirectoryCount" class="pill-tag pill-blue">55 Districts</span>
+                  <span class="pill-tag pill-subtle">DEMO DATA</span>
+                </div>
+                <p class="card-subtitle">
+                  District-wise Total, Resolved, Pending &amp; Repeat statistics in English &amp; हिन्दी — click any district to filter the entire dashboard &amp; charts
+                </p>
+              </div>
+              <div class="directory-tools">
+                <input
+                  id="directorySearchInput"
+                  class="directory-search"
+                  type="search"
+                  placeholder="Search 55 districts (EN / हिन्दी)..."
+                  aria-label="Filter 55 district cards"
+                />
+                <select id="directoryFilterMode" class="sort-select" aria-label="Filter district cards by activity">
+                  <option value="all">Show: All 55 Districts</option>
+                  <option value="active">With Demo Complaints</option>
+                  <option value="repeat">With Repeat Issues</option>
+                </select>
+                <select id="directorySortMode" class="sort-select" aria-label="Sort 55 districts">
+                  <option value="name">Sort: District A–Z</option>
+                  <option value="total">Sort: Total Complaints</option>
+                  <option value="repeat">Sort: Repeat Complaints</option>
+                  <option value="pending">Sort: Pending Complaints</option>
+                </select>
+                <div class="view-toggle-pills" role="group" aria-label="District view mode">
+                  <button id="dirViewCardsBtn" class="chip active" type="button">Cards</button>
+                  <button id="dirViewTableBtn" class="chip" type="button">Stats Table</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="all55DistrictsGrid" class="all-districts-grid"></div>
+
+            <div id="all55DistrictsTableWrap" class="table-responsive hidden">
+              <table class="complaints-table district-stats-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>District (English / हिन्दी)</th>
+                    <th>Division</th>
+                    <th>Total</th>
+                    <th>Resolved</th>
+                    <th>Pending</th>
+                    <th>Repeat</th>
+                    <th>Resolution %</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="all55DistrictsTableBody"></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <!-- 4. Advanced District-Wise Root Cause & Intervention Analytics -->
+        <section id="aiSection" class="ai-section" aria-label="District-Wise Root Cause Analytics">
+          <div class="section-banner">
+            <div class="section-banner-copy">
+              <div class="title-row">
+                <h2 id="aiSectionHeading" class="section-heading">District-Wise Root Cause Analytics (MP)</h2>
+                <span class="pill-tag pill-ai">Hypotheses Only · DEMO DATA</span>
+              </div>
+              <p id="aiSectionDesc">
+                Clustering recurring public service issues across all 55 Madhya Pradesh districts with supporting complaint evidence and officer review.
+              </p>
+            </div>
+            <div class="officer-identity-bar">
+              <label class="sr-only" for="officerReviewerName">Authorized Officer Name</label>
+              <input
+                id="officerReviewerName"
+                class="officer-name-input"
+                type="text"
+                maxlength="50"
+                value="District Nodal Officer (Demo)"
+                placeholder="Authorized Officer Name..."
+              />
+              <button id="reanalyzeBtn" class="btn btn-outline" type="button">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="23 4 23 10 17 10" />
+                  <polyline points="1 20 1 14 7 14" />
+                  <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+                </svg>
+                <span>Refresh Root Cause Scan</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="rcEthicalNotice" class="rc-ethical-notice" role="note">
+            <strong>Human-in-the-Loop &amp; Non-Blame Policy (DEMO DATA):</strong>
+            AI suggests <em>possible systemic root cause hypotheses only</em> — never confirmed causes, and never blaming citizens or government employees. Authorized human officers must verify findings and accept/reject recommendations.
+          </div>
+
+          <!-- Trends & Before/After Intervention Row -->
+          <div class="analytics-grid">
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">District-Wise Complaint Trend &amp; Affected Services</h3>
+                  <p class="card-subtitle">Cycle trend across time windows + top affected departments</p>
+                </div>
+                <span class="pill-tag pill-subtle">DEMO DATA</span>
+              </div>
+              <div class="chart-legend">
+                <span class="legend-item"><i class="swatch swatch-blue"></i>Total</span>
+                <span class="legend-item"><i class="swatch swatch-coral"></i>Repeat</span>
+                <span class="legend-item"><i class="swatch swatch-teal"></i>Resolved</span>
+              </div>
+              <div class="chart-container chart-container-sm">
+                <canvas id="rcTrendCanvas" aria-label="Complaint trend chart"></canvas>
+              </div>
+              <div id="rcAffectedDeptsChips" class="affected-depts-row"></div>
+            </article>
+
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Before vs. After Intervention Trend</h3>
+                  <p class="card-subtitle">Simulated recurring volume impact from officer-accepted actions</p>
+                </div>
+                <span class="pill-tag pill-subtle">Simulated Projection</span>
+              </div>
+              <div class="chart-legend">
+                <span class="legend-item"><i class="swatch swatch-navy"></i>Before Intervention</span>
+                <span class="legend-item"><i class="swatch swatch-teal"></i>After Accepted Actions</span>
+              </div>
+              <div class="chart-container chart-container-sm">
+                <canvas id="interventionTrendCanvas" aria-label="Before and after intervention trend chart"></canvas>
+              </div>
+              <div id="actionStatusTracker" class="action-tracker-bar"></div>
+            </article>
+          </div>
+
+          <div class="ai-grid">
+            <article class="card ai-card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Recurring Complaint Clusters</h3>
+                  <p class="card-subtitle">Similar issues grouped by district, department &amp; service</p>
+                </div>
+                <span class="ai-badge-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 2L15 8.5L22 9.3L17 14L18.5 21L12 17.5L5.5 21L7 14L2 9.3L9 8.5L12 2Z" />
+                  </svg>
+                </span>
+              </div>
+              <div id="aiInsightsList" class="stack-list scroll-list"></div>
+            </article>
+
+            <article class="card ai-card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Possible Root Cause Hypotheses</h3>
+                  <p class="card-subtitle">Unverified systemic hypotheses + clickable complaint evidence</p>
+                </div>
+                <span class="ai-badge-icon ai-badge-amber" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="8" />
+                    <path d="M21 21l-4.35-4.35" />
+                  </svg>
+                </span>
+              </div>
+              <div id="rootCausesList" class="stack-list scroll-list"></div>
+            </article>
+
+            <article class="card ai-card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Preventive Actions &amp; Officer Review</h3>
+                  <p class="card-subtitle">Priority explanations + Accept / Implement / Complete / Reject</p>
+                </div>
+                <span class="ai-badge-icon ai-badge-green" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                    <path d="M9 12l2 2 4-4" />
+                  </svg>
+                </span>
+              </div>
+              <div id="recommendationsList" class="stack-list scroll-list"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- 5. Complaint Registration System (Madhya Pradesh) -->
+        <section id="registerSection" class="register-section" aria-label="Madhya Pradesh Complaint Registration">
+          <article class="card register-card">
+            <div class="card-header">
+              <div>
+                <div class="title-row">
+                  <h2 id="regPortalTitle" class="card-title">Public Grievance Registration Portal (Madhya Pradesh)</h2>
+                  <span class="pill-tag pill-blue">55 Districts · LocalStorage DEMO</span>
+                </div>
+                <p id="regPortalSubtitle" class="card-subtitle">
+                  Submit a fictional demo grievance in Hindi or English for any Madhya Pradesh district. Generates a unique ID and updates analytics live.
+                </p>
+              </div>
+              <span class="pill-tag pill-subtle">DEMO DATA</span>
+            </div>
+
+            <!-- Privacy Protection & Non-Affiliation Notice -->
+            <div class="privacy-notice-box" role="note" aria-label="Privacy and Demo Information Notice">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                <path d="M9 12l2 2 4-4" />
+              </svg>
+              <span id="regPrivacyText">
+                <strong>Privacy Protection:</strong> Citizen Name and Mobile Number are optional. Any entered mobile number is masked automatically (e.g., <code>******3210</code>) before saving. Do not enter real personal data. Not integrated with CM Helpline 181.
+              </span>
+            </div>
+
+            <div id="regSuccessBanner" class="success-banner hidden" role="status" aria-live="polite">
+              <div class="success-banner-main">
+                <span class="success-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                    <polyline points="22 4 12 14.01 9 11.01" />
+                  </svg>
+                </span>
+                <div>
+                  <div class="success-title">
+                    <span id="regSuccessHeading">Grievance Registered Successfully — Unique ID:</span>
+                    <strong id="regSuccessId">NIV-MP-0000</strong>
+                  </div>
+                  <p id="regSuccessMeta" class="success-meta"></p>
+                </div>
+              </div>
+              <div class="success-actions">
+                <button id="regInspectCreatedBtn" class="btn btn-outline btn-sm" type="button">Inspect Ticket</button>
+                <button id="regGoOverviewBtn" class="btn btn-primary btn-sm" type="button">View in Dashboard</button>
+                <button id="regDismissSuccessBtn" class="btn btn-ghost btn-sm" type="button">Dismiss</button>
+              </div>
+            </div>
+
+            <form id="complaintRegistrationForm" class="reg-form" novalidate>
+              <div class="reg-grid">
+                <div class="form-field">
+                  <label for="regState" id="lblRegState">State <span class="label-required">*</span></label>
+                  <select id="regState" name="state" required>
+                    <option value="Madhya Pradesh" selected>Madhya Pradesh (मध्य प्रदेश) — India</option>
+                  </select>
+                  <span class="field-error" id="errRegState"></span>
+                </div>
+
+                <!-- Searchable 55-District Picker inside Registration Form -->
+                <div class="form-field">
+                  <label for="regDistrictBtn" id="lblRegDistrict">Madhya Pradesh District (55 Districts) <span class="label-required">*</span></label>
+                  <input type="hidden" id="regDistrictValue" name="district" value="" />
+                  <div id="regDistrictCombobox" class="combobox">
+                    <button
+                      id="regDistrictBtn"
+                      class="combobox-trigger"
+                      type="button"
+                      aria-haspopup="listbox"
+                      aria-expanded="false"
+                    >
+                      <span id="regDistrictLabel">Select a Madhya Pradesh district...</span>
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div id="regDistrictMenu" class="combobox-menu hidden" role="listbox" aria-label="Registration District List">
+                      <div class="combobox-search-wrap">
+                        <input
+                          id="regDistrictSearch"
+                          type="search"
+                          placeholder="Search 55 districts (e.g. Bhopal / भोपाल)..."
+                          aria-label="Search MP districts for registration"
+                        />
+                      </div>
+                      <div id="regDistrictOptions" class="combobox-options"></div>
+                    </div>
+                  </div>
+                  <span class="field-error" id="errRegDistrict"></span>
+                </div>
+
+                <div class="form-field">
+                  <label for="regDepartment" id="lblRegDepartment">Department <span class="label-required">*</span></label>
+                  <select id="regDepartment" name="department" required></select>
+                  <span class="field-error" id="errRegDepartment"></span>
+                </div>
+
+                <div class="form-field">
+                  <label for="regCategory" id="lblRegCategory">Complaint Category <span class="label-required">*</span></label>
+                  <select id="regCategory" name="category" required></select>
+                  <span class="field-error" id="errRegCategory"></span>
+                </div>
+
+                <div class="form-field">
+                  <label for="regCitizenName" id="lblRegCitizenName">Citizen Name <span class="label-optional">(Optional)</span></label>
+                  <input
+                    id="regCitizenName"
+                    name="citizenName"
+                    type="text"
+                    maxlength="60"
+                    placeholder="Optional — defaults to Anonymous Citizen (Demo)"
+                  />
+                  <span class="field-error" id="errRegCitizenName"></span>
+                </div>
+
+                <div class="form-field">
+                  <label for="regMobileNumber" id="lblRegMobileNumber">Mobile Number <span class="label-optional">(Optional · Masked)</span></label>
+                  <input
+                    id="regMobileNumber"
+                    name="mobileNumber"
+                    type="tel"
+                    inputmode="numeric"
+                    maxlength="10"
+                    placeholder="Optional 10-digit demo number (e.g. 9876543210)"
+                  />
+                  <span class="field-error" id="errRegMobileNumber"></span>
+                </div>
+
+                <div class="form-field">
+                  <label for="regDate" id="lblRegDate">Complaint Date <span class="label-required">*</span></label>
+                  <input id="regDate" name="date" type="date" required />
+                  <span class="field-error" id="errRegDate"></span>
+                </div>
+
+                <div class="form-field">
+                  <span class="field-label-text" id="lblRegLanguage">Form &amp; Preferred Language <span class="label-required">*</span></span>
+                  <div class="language-toggle-group" role="radiogroup" aria-label="Preferred Language">
+                    <label class="lang-option">
+                      <input type="radio" name="regLanguage" id="langEnglish" value="English" checked />
+                      <span>English</span>
+                    </label>
+                    <label class="lang-option">
+                      <input type="radio" name="regLanguage" id="langHindi" value="Hindi" />
+                      <span>Hindi (हिन्दी)</span>
+                    </label>
+                  </div>
+                  <span class="field-error" id="errRegLanguage"></span>
+                </div>
+
+                <div class="form-field">
+                  <label for="regPriority" id="lblRegPriority">Severity / Priority</label>
+                  <select id="regPriority" name="priority">
+                    <option value="Medium" selected>Medium</option>
+                    <option value="High">High</option>
+                    <option value="Low">Low</option>
+                  </select>
+                </div>
+
+                <div class="form-field reg-checkbox-wrap">
+                  <label class="checkbox-pill" for="regIsRepeat">
+                    <input id="regIsRepeat" name="isRepeat" type="checkbox" />
+                    <span id="lblRegRepeat">Flag as a recurring issue in this district</span>
+                  </label>
+                </div>
+
+                <div class="form-field reg-span-2">
+                  <div class="label-between">
+                    <label for="regDescription" id="lblRegDescription">Complaint Description (Hindi or English) <span class="label-required">*</span></label>
+                    <span id="regCharCount" class="char-counter">0 / 500</span>
+                  </div>
+                  <textarea
+                    id="regDescription"
+                    name="description"
+                    rows="3"
+                    maxlength="500"
+                    required
+                    placeholder="Enter complaint details in English or हिन्दी (e.g., वार्ड 12 में पिछले 4 दिनों से पेयजल आपूर्ति बाधित है / Recurring water pressure issue in Ward 12)..."
+                  ></textarea>
+                  <span class="field-error" id="errRegDescription"></span>
+                </div>
+              </div>
+
+              <!-- Bilingual AI Analysis Preview Card -->
+              <div id="regAiPreviewCard" class="ai-preview-card hidden" aria-live="polite">
+                <div class="ai-preview-header">
+                  <div class="title-row">
+                    <strong>AI Complaint Analysis Preview</strong>
+                    <span id="regAiEngineBadge" class="pill-tag pill-blue">Demo NLP</span>
+                    <span id="regAiReviewBadge" class="badge badge-resolved">Auto-Triage Ready</span>
+                  </div>
+                  <button id="regApplyAiBtn" class="btn btn-primary btn-sm" type="button">Apply Suggested Dept &amp; Category</button>
+                </div>
+                <div id="regAiPreviewBody" class="ai-preview-body"></div>
+              </div>
+
+              <div class="reg-form-footer">
+                <span class="reg-footnote">DEMO DATA only — stored locally in browser localStorage. Not submitted to CM Helpline 181.</span>
+                <div class="reg-form-buttons">
+                  <button id="regAiAnalyzeBtn" class="btn btn-outline" type="button">Analyze with AI</button>
+                  <button id="regResetBtn" class="btn btn-outline" type="button">Clear Form</button>
+                  <button id="regSubmitBtn" class="btn btn-primary" type="submit">Submit Demo Complaint</button>
+                </div>
+              </div>
+            </form>
+          </article>
+        </section>
+
+        <!-- 6. Complaints Registry Table & Notifications -->
+        <section id="operationsSection" class="operations-grid" aria-label="Complaints Registry and Notifications">
+          <article id="complaintsSection" class="card table-card">
+            <div class="card-header table-header">
+              <div>
+                <div class="title-row">
+                  <h2 id="complaintsTableTitle" class="card-title">Recent Complaints Registry</h2>
+                  <span id="tableCountBadge" class="pill-tag pill-blue">0 records</span>
+                </div>
+                <p class="card-subtitle">Fictional MP demo grievances — click Inspect to view details or update status</p>
+              </div>
+              <div class="table-tools">
+                <label class="sr-only" for="tableIdSearchInput">Search by Complaint ID</label>
+                <input
+                  id="tableIdSearchInput"
+                  class="table-search-input"
+                  type="search"
+                  placeholder="Search by Complaint ID (e.g. NIV-MP-2601)..."
+                />
+                <label class="sr-only" for="sortSelect">Sort complaints</label>
+                <select id="sortSelect" class="sort-select">
+                  <option value="newest">Sort: Newest First</option>
+                  <option value="priority">Sort: Highest Priority</option>
+                  <option value="repeat">Sort: Repeat Count</option>
+                </select>
+                <label class="sr-only" for="pageSizeSelect">Rows per page</label>
+                <select id="pageSizeSelect" class="sort-select">
+                  <option value="10" selected>10 / page</option>
+                  <option value="20">20 / page</option>
+                  <option value="50">50 / page</option>
+                  <option value="all">Show All</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="table-responsive">
+              <table class="complaints-table">
+                <thead>
+                  <tr>
+                    <th>Complaint ID</th>
+                    <th>Complaint &amp; Citizen</th>
+                    <th>Department</th>
+                    <th>District (MP)</th>
+                    <th>Language</th>
+                    <th>Status</th>
+                    <th>Priority</th>
+                    <th>Registered Date</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="complaintsTableBody"></tbody>
+              </table>
+            </div>
+
+            <div id="tablePaginationBar" class="pagination-bar">
+              <div id="paginationInfo" class="pagination-info">Showing 0–0 of 0 complaints</div>
+              <div id="paginationControls" class="pagination-controls" role="navigation" aria-label="Complaints table pagination"></div>
+            </div>
+
+            <div id="tableEmptyState" class="empty-state hidden">
+              <p>No fictional demo complaints match the active district or filters.</p>
+              <button id="emptyResetBtn" class="btn btn-outline btn-sm" type="button">Reset to All Madhya Pradesh</button>
+            </div>
+          </article>
+
+          <article id="notificationsSection" class="card notif-card">
+            <div class="card-header">
+              <div>
+                <div class="title-row">
+                  <h2 class="card-title">Notifications &amp; Alerts</h2>
+                  <span id="notifUnreadBadge" class="pill-tag pill-red">0 unread</span>
+                </div>
+                <p class="card-subtitle">Simulated MP district escalation &amp; pattern alerts</p>
+              </div>
+              <button id="markAllReadBtn" class="btn btn-ghost btn-sm" type="button">Mark all read</button>
+            </div>
+
+            <div class="notif-filters" role="group" aria-label="Filter notifications">
+              <button class="chip active" data-notif-filter="all" type="button">All</button>
+              <button class="chip" data-notif-filter="unread" type="button">Unread</button>
+              <button class="chip" data-notif-filter="critical" type="button">Critical</button>
+            </div>
+
+            <div id="notificationsList" class="notif-list"></div>
+          </article>
+        </section>
+      </main>
+
+      <footer class="app-footer">
+        <span><strong>Nivaran AI</strong> — "From Complaints to Solutions with AI" · Madhya Pradesh (55 Districts)</span>
+        <span>Hackathon DEMO DATA Prototype • Not affiliated with CM Helpline 181 or Government of Madhya Pradesh</span>
+      </footer>
+    </div>
+  </div>
+
+  <!-- Complaint Inspection Modal -->
+  <div id="complaintDetailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="detailModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <span id="detailModalId" class="pill-tag pill-blue">NIV-MP-0000</span>
+          <h3 id="detailModalTitle" class="modal-title">Complaint Details</h3>
+        </div>
+        <button id="closeDetailModalBtn" class="icon-btn" aria-label="Close detail dialog" type="button">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <div id="detailModalBody" class="modal-body"></div>
+      <div class="modal-footer modal-footer-col">
+        <div class="quick-status-pills" role="group" aria-label="Quick status actions">
+          <span class="quick-status-label">Quick Status:</span>
+          <button class="btn btn-outline btn-sm" data-quick-status="Pending" type="button">Pending</button>
+          <button class="btn btn-outline btn-sm" data-quick-status="In Progress" type="button">In Progress</button>
+          <button class="btn btn-primary btn-sm" data-quick-status="Resolved" type="button">Resolved</button>
+        </div>
+        <div class="status-updater">
+          <label for="detailStatusSelect">Status:</label>
+          <select id="detailStatusSelect">
+            <option value="Pending">Pending</option>
+            <option value="In Progress">In Progress</option>
+            <option value="Escalated">Escalated</option>
+            <option value="Resolved">Resolved</option>
+          </select>
+          <button id="saveDetailStatusBtn" class="btn btn-primary btn-sm" type="button">Save Status</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script src="mp-config.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
