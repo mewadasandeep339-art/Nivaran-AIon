@@ -126,14 +126,10 @@ uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 pytest backend/test_api.py -v
 ```
 
-### Option C: Deploy on Vercel (Single Unified Project)
-- Frontend static files (`index.html`, `style.css`, `script.js`, `mp-config.js`) live in `public/` so Vercel serves `/` and static assets directly from CDN without conflicting with `pyproject.toml`.
-- Root `pyproject.toml` configures `[tool.vercel] entrypoint = "backend.main:app"`, and root `requirements.txt` keeps serverless dependencies lean (`fastapi`, `uvicorn`, `pydantic`).
-- `backend/main.py` also serves `public/` assets locally and handles `/api/*` and `/docs`.
-- `backend/database.py` automatically uses `/tmp/nivaran_ai.db` on Vercel (since `/var/task` is read-only). Note: `/tmp` SQLite data is ephemeral across serverless cold starts and is intended for DEMO DATA only.
-- Optional environment variables in Vercel Project Settings:
-  - `ALLOWED_ORIGINS` (comma-separated allowed CORS origins; defaults to `*`)
-  - `NIVARAN_DB_PATH` (custom writable database path override if needed)
+### Option C: Deploy on Vercel (Frontend-Only Static Site)
+- All frontend files (`index.html`, `style.css`, `script.js`, `mp-config.js`) live in `public/`.
+- Root `vercel.json` sets `"framework": null`, `"buildCommand": null`, `"installCommand": null`, and `"outputDirectory": "public"`, while `.vercelignore` excludes `backend/` so Vercel deploys `public/` cleanly as a standalone static site with zero backend/FastAPI errors.
+- All grievance registration, filtering, charts, bilingual demo NLP analysis, root-cause clustering, and officer review actions run 100% client-side using browser `localStorage`.
 
 ---
 

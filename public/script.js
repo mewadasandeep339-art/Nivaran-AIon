@@ -21,8 +21,6 @@
 
   const STORAGE_KEY = "nivaran_ai_mp_demo_complaints_v4";
   const ACTIONS_STORAGE_KEY = "nivaran_ai_mp_preventive_actions_v1";
-  let apiBaseUrl =
-    window.location.protocol === "file:" ? "http://127.0.0.1:8000/api" : "/api";
   const MP_STATE = CONFIG.state;
   const MP_DISTRICTS = CONFIG.districts;
   const MP_DEPARTMENTS = CONFIG.departments.map((d) => d.name);
@@ -785,7 +783,8 @@
       district: districtName,
       language: record.language === "Hindi" ? "Hindi" : "English",
       citizenAlias: record.citizenAlias || "Anonymous Citizen (Demo)",
-      maskedContact: record.maskedContact || ""
+      maskedContact: record.maskedContact || "",
+      officerActions: Array.isArray(record.officerActions) ? record.officerActions : []
     };
   }
 
@@ -909,7 +908,6 @@
 
   const state = {
     complaints: [],
-    backendConnected: false,
     notifications: structuredClone(INITIAL_NOTIFICATIONS),
     preventiveActions: loadPreventiveActions(),
     activeRootCauseData: null,
@@ -945,121 +943,14 @@
   state.complaints = loadComplaintsFromStorage();
 
   /* ------------------------------------------------------------------------
-     2b. FastAPI Backend Client (fetch with localStorage Fallback)
+     2b. Local Browser Storage Status Indicator
      ------------------------------------------------------------------------ */
-  function mapApiComplaint(row) {
-    return normalizeComplaint({
-      id: row.id,
-      state: row.state,
-      district: row.district,
-      department: row.department,
-      category: row.category,
-      title: row.title,
-      description: row.description,
-      language: row.language,
-      status: row.status,
-      priority: row.priority,
-      isRepeat: Boolean(row.is_repeat),
-      repeatCount: Number(row.repeat_count || 1),
-      filedDate: row.filed_date,
-      citizenAlias: row.citizen_alias,
-      maskedContact: row.masked_contact || "",
-      officerActions: Array.isArray(row.officer_actions) ? row.officer_actions : []
-    });
-  }
-
-  function updateBackendBadge(connected) {
-    state.backendConnected = connected;
+  function renderDemoStorageBadge() {
     if (dom.backendStatusText) {
-      dom.backendStatusText.textContent = connected
-        ? "FastAPI + SQLite Connected"
-        : "LocalStorage Demo Mode";
+      dom.backendStatusText.textContent = "LocalStorage Demo Mode";
     }
     if (dom.backendStatusDot) {
-      dom.backendStatusDot.style.background = connected ? "#059669" : "#2563eb";
-    }
-  }
-
-  async function apiRequest(path, options = {}, timeoutMs = 8000) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const response = await fetch(`${apiBaseUrl}${path}`, {
-        headers: {
-          "Content-Type": "application/json",
-          ...(options.headers || {})
-        },
-        ...options,
-        signal: controller.signal
-      });
-      const data = await response.json().catch(() => null);
-      if (!response.ok) {
-        let errMsg = `Request failed (${response.status})`;
-        if (data && typeof data.detail === "string") {
-          errMsg = data.detail;
-        } else if (data && Array.isArray(data.detail) && data.detail[0]?.msg) {
-          errMsg = data.detail[0].msg;
-        }
-        const err = new Error(errMsg);
-        err.status = response.status;
-        throw err;
-      }
-      return data;
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  async function syncFromBackend(queryParams = "") {
-    const suffix = queryParams ? `?${queryParams}` : "";
-    let rows = null;
-
-    try {
-      rows = await apiRequest(`/complaints${suffix}`);
-    } catch (_err) {
-      // On a separate local static server (e.g. :8780), retry local FastAPI on :8000
-      const isLocalHost =
-        window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
-      if (isLocalHost && apiBaseUrl === "/api") {
-        apiBaseUrl = "http://127.0.0.1:8000/api";
-        try {
-          rows = await apiRequest(`/complaints${suffix}`);
-        } catch (_retryErr) {
-          updateBackendBadge(false);
-          return;
-        }
-      } else {
-        updateBackendBadge(false);
-        return;
-      }
-    }
-
-    if (Array.isArray(rows)) {
-      state.complaints = rows.map(mapApiComplaint);
-      saveComplaintsToStorage();
-      updateBackendBadge(true);
-
-      try {
-        const rc = await apiRequest("/root-causes?district=all");
-        if (rc && Array.isArray(rc.clusters)) {
-          rc.clusters.forEach((cl) => {
-            if (cl.action_status && cl.action_status !== "Pending Review") {
-              state.preventiveActions[cl.action_id] = {
-                status: cl.action_status,
-                officer_name: cl.officer_name || "",
-                review_note: cl.review_note || "",
-                reviewed_at: cl.reviewed_at || ""
-              };
-            }
-          });
-          savePreventiveActions();
-        }
-      } catch (_rcErr) {
-        // Keep local preventive actions if root cause sync fails
-      }
-
-      updateScopedDepartmentAndCategorySelects();
-      renderDashboard();
+      dom.backendStatusDot.style.background = "#2563eb";
     }
   }
 
@@ -1228,9 +1119,6 @@
     paginationInfo: document.getElementById("paginationInfo"),
     paginationControls: document.getElementById("paginationControls"),
     quickStatusButtons: document.querySelectorAll("[data-quick-status]"),
-    complaintsTableBody: document.getElementById("complaintsTableBody"),
-    tableEmptyState: document.getElementById("tableEmptyState"),
-    emptyResetBtn: document.getElementById("emptyResetBtn"),
 
     notifUnreadBadge: document.getElementById("notifUnreadBadge"),
     markAllReadBtn: document.getElementById("markAllReadBtn"),
@@ -1245,6 +1133,7 @@
     detailModalBody: document.getElementById("detailModalBody"),
     detailStatusSelect: document.getElementById("detailStatusSelect"),
     saveDetailStatusBtn: document.getElementById("saveDetailStatusBtn"),
+    deleteDetailComplaintBtn: document.getElementById("deleteDetailComplaintBtn"),
 
     toastContainer: document.getElementById("toastContainer")
   };
@@ -1678,7 +1567,7 @@
       if (state.directorySort === "total") return b.total - a.total || a.name.localeCompare(b.name);
       if (state.directorySort === "repeat") return b.repeat - a.repeat || b.total - a.total;
       if (state.directorySort === "pending") return b.pending - a.pending || b.total - a.total;
-      return a.id - b.id;
+      return a.name.localeCompare(b.name);
     });
 
     dom.districtDirectoryCount.textContent = `${filteredStats.length} of ${MP_DISTRICTS.length} Districts`;
@@ -2609,7 +2498,7 @@
             .join("");
   }
 
-  async function submitOfficerActionReview(actionId, newStatus, district, department, category, reviewNote) {
+  function submitOfficerActionReview(actionId, newStatus, district, department, category, reviewNote) {
     const officerName = (dom.officerReviewerName?.value || "").trim() || "Authorized District Officer (Demo)";
     const nowIso = new Date().toISOString();
 
@@ -2620,24 +2509,6 @@
       reviewed_at: nowIso
     };
     savePreventiveActions();
-
-    if (state.backendConnected) {
-      try {
-        await apiRequest(`/preventive-actions/${encodeURIComponent(actionId)}/review`, {
-          method: "PATCH",
-          body: JSON.stringify({
-            status: newStatus,
-            officer_name: officerName,
-            review_note: reviewNote,
-            district,
-            department,
-            category
-          })
-        });
-      } catch (_err) {
-        // Keep localStorage state if backend is unreachable
-      }
-    }
 
     state.notifications.unshift({
       id: `NOTIF-${Date.now()}`,
@@ -2694,7 +2565,7 @@
     }
   }
 
-  async function updateComplaintStatus(id, newStatus, closeModal = false) {
+  function updateComplaintStatus(id, newStatus, closeModal = false) {
     const record = state.complaints.find((c) => c.id === id);
     if (!record) return;
     if (record.status === newStatus) {
@@ -2703,31 +2574,17 @@
     }
 
     const oldStatus = record.status;
-
-    if (state.backendConnected) {
-      try {
-        const updated = await apiRequest(`/complaints/${encodeURIComponent(id)}/status`, {
-          method: "PATCH",
-          body: JSON.stringify({
-            status: newStatus,
-            action_note: `Updated via Nivaran AI dashboard from ${oldStatus} to ${newStatus} (DEMO).`
-          })
-        });
-        const mapped = mapApiComplaint(updated);
-        const idx = state.complaints.findIndex((c) => c.id === id);
-        if (idx !== -1) state.complaints[idx] = mapped;
-      } catch (err) {
-        if (err && err.status) {
-          showToast(`Backend error: ${err.message}`);
-          renderDashboard();
-          return;
-        }
-        updateBackendBadge(false);
-        record.status = newStatus;
-      }
-    } else {
-      record.status = newStatus;
-    }
+    const officerName = (dom.officerReviewerName?.value || "").trim() || "Authorized District Officer (Demo)";
+    record.status = newStatus;
+    if (!Array.isArray(record.officerActions)) record.officerActions = [];
+    record.officerActions.unshift({
+      action_type: "Status Updated",
+      previous_status: oldStatus,
+      new_status: newStatus,
+      officer_role: officerName,
+      action_note: `Status updated from ${oldStatus} to ${newStatus} in browser demo storage.`,
+      created_at: new Date().toISOString()
+    });
 
     saveComplaintsToStorage();
 
@@ -2745,6 +2602,32 @@
     if (closeModal) closeComplaintDetail();
     renderDashboard();
     showToast(`Updated ${record.id} status to "${newStatus}".`);
+  }
+
+  function deleteComplaint(id, closeModal = false) {
+    const idx = state.complaints.findIndex((c) => c.id === id);
+    if (idx === -1) return;
+    const removed = state.complaints[idx];
+    state.complaints.splice(idx, 1);
+    saveComplaintsToStorage();
+
+    state.notifications.unshift({
+      id: `NOTIF-${Date.now()}`,
+      title: `Ticket Removed: ${removed.id}`,
+      body: `Removed demo complaint for ${formatDistrictLabel(removed.district, "en")} (${removed.department}) from localStorage.`,
+      severity: "warning",
+      time: "Just now",
+      read: false,
+      filterDept: removed.department,
+      filterDistrict: removed.district
+    });
+
+    if (closeModal || state.selectedComplaintId === id) {
+      closeComplaintDetail();
+    }
+    updateScopedDepartmentAndCategorySelects();
+    renderDashboard();
+    showToast(`Deleted demo complaint ${removed.id}.`);
   }
 
   function renderPagination(totalCount, totalPages, startIdx, endIdx) {
@@ -2848,9 +2731,14 @@
           <td><span class="badge ${priorityBadgeClass(item.priority)}">${escapeHtml(item.priority)}</span></td>
           <td>${escapeHtml(item.filedDate)}</td>
           <td>
-            <button class="btn btn-outline btn-sm" data-inspect-id="${escapeHtml(item.id)}" type="button">
-              Inspect
-            </button>
+            <div class="table-action-group">
+              <button class="btn btn-outline btn-sm" data-inspect-id="${escapeHtml(item.id)}" type="button">
+                Inspect
+              </button>
+              <button class="btn btn-danger-outline btn-sm" data-delete-id="${escapeHtml(item.id)}" type="button" title="Delete demo ticket">
+                Delete
+              </button>
+            </div>
           </td>
         </tr>
       `;
@@ -3091,28 +2979,15 @@
         ? "Low confidence or ambiguous domain match — human officer review recommended."
         : "Confidence meets demo triage threshold.",
       model_info: {
-        engine: "Offline Browser Lexical Cosine Fallback (Not a Trained AI Model)",
+        engine: "Browser Lexical Cosine Demo Engine (Client-Side Only)",
         is_demo_prototype: true,
         limitations:
-          "FastAPI Python NLP backend is not connected right now. Using transparent browser keyword/cosine demo fallback; not a trained AI model."
+          "Runs 100% client-side in your browser using bilingual keyword + cosine similarity matching (DEMO DATA only, not a trained ML model or external API)."
       }
     };
   }
 
-  async function runComplaintAiAnalysis(description, district = null, excludeId = null) {
-    if (state.backendConnected) {
-      try {
-        if (excludeId) {
-          return await apiRequest(`/complaints/${encodeURIComponent(excludeId)}/ai-analysis`);
-        }
-        return await apiRequest("/ai/analyze", {
-          method: "POST",
-          body: JSON.stringify({ description, district: district || null })
-        });
-      } catch (_err) {
-        // Fall through to honest offline fallback
-      }
-    }
+  function runComplaintAiAnalysis(description, district = null, excludeId = null) {
     return localDemoFallbackAnalysis(description, district, excludeId);
   }
 
@@ -3175,21 +3050,18 @@
     `;
   }
 
-  async function openComplaintDetail(id) {
-    let record = state.complaints.find((c) => c.id === id);
+  function openComplaintDetail(id) {
+    const record = state.complaints.find((c) => c.id === id);
     if (!record) return;
     state.selectedComplaintId = id;
 
-    if (state.backendConnected) {
-      try {
-        const fresh = await apiRequest(`/complaints/${encodeURIComponent(id)}`);
-        record = mapApiComplaint(fresh);
-      } catch (_err) {
-        // Fall back to in-memory record if backend request fails
-      }
+    if (dom.deleteDetailComplaintBtn) {
+      dom.deleteDetailComplaintBtn.dataset.armed = "false";
+      dom.deleteDetailComplaintBtn.classList.remove("armed");
+      dom.deleteDetailComplaintBtn.textContent = "Delete Ticket";
     }
 
-    const aiAnalysis = await runComplaintAiAnalysis(`${record.title}. ${record.description}`, record.district, record.id);
+    const aiAnalysis = runComplaintAiAnalysis(`${record.title}. ${record.description}`, record.district, record.id);
     const kb = ROOT_CAUSE_KNOWLEDGE[record.department] || ROOT_CAUSE_KNOWLEDGE["Public Works"];
     dom.detailModalId.textContent = record.id;
     dom.detailModalTitle.textContent = record.title;
@@ -3198,7 +3070,7 @@
     const actionsHtml =
       record.officerActions && record.officerActions.length > 0
         ? `<div class="detail-box">
-             <h4>Officer Actions Audit Log (SQLite)</h4>
+             <h4>Officer Actions Audit Log (Browser Demo)</h4>
              ${record.officerActions
                .map(
                  (a) =>
@@ -3566,7 +3438,7 @@
     }
   }
 
-  async function resetDemoDataset() {
+  function resetDemoDataset() {
     try {
       localStorage.removeItem(STORAGE_KEY);
       localStorage.removeItem(ACTIONS_STORAGE_KEY);
@@ -3574,18 +3446,7 @@
       // Ignore storage error
     }
 
-    if (state.backendConnected) {
-      try {
-        await apiRequest("/demo/reset", { method: "POST" });
-        await syncFromBackend();
-      } catch (_err) {
-        updateBackendBadge(false);
-        state.complaints = loadComplaintsFromStorage();
-      }
-    } else {
-      state.complaints = loadComplaintsFromStorage();
-    }
-
+    state.complaints = loadComplaintsFromStorage();
     state.notifications = structuredClone(INITIAL_NOTIFICATIONS);
     state.preventiveActions = {};
     dom.regSuccessBanner.classList.add("hidden");
@@ -4041,7 +3902,7 @@
       dom.regSuccessBanner.classList.add("hidden");
     });
 
-    dom.regAiAnalyzeBtn.addEventListener("click", async () => {
+    dom.regAiAnalyzeBtn.addEventListener("click", () => {
       const desc = dom.regDescription.value.trim();
       if (desc.length < 6) {
         setFieldError(
@@ -4055,10 +3916,10 @@
       setFieldError(dom.regDescription, "errRegDescription", "");
 
       const dist = dom.regDistrictValue.value || null;
-      const result = await runComplaintAiAnalysis(desc, dist, null);
+      const result = runComplaintAiAnalysis(desc, dist, null);
       state.lastAiSuggestion = result;
 
-      dom.regAiEngineBadge.textContent = state.backendConnected ? "FastAPI NLP Engine" : "Offline Demo Fallback";
+      dom.regAiEngineBadge.textContent = "Browser Demo NLP";
       dom.regAiReviewBadge.textContent = result.needs_human_review ? "Needs Human Review" : "Auto-Triage Ready";
       dom.regAiReviewBadge.className = `badge ${result.needs_human_review ? "badge-medium" : "badge-resolved"}`;
       dom.regAiPreviewBody.innerHTML = renderAiAnalysisHtml(result);
@@ -4094,7 +3955,7 @@
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
 
-    dom.regForm.addEventListener("submit", async (e) => {
+    dom.regForm.addEventListener("submit", (e) => {
       e.preventDefault();
       const validated = validateRegistrationForm();
       if (!validated) {
@@ -4102,64 +3963,40 @@
         return;
       }
 
-      let newRecord = null;
-      let usedBackend = false;
+      const uniqueId = generateUniqueComplaintId();
+      const headline =
+        validated.description.length > 68
+          ? `${validated.description.slice(0, 65)}...`
+          : validated.description;
+      const initialStatus = validated.priority === "High" && validated.isRepeat ? "Escalated" : "Pending";
 
-      // Submit to FastAPI + SQLite backend if reachable; gracefully fall back to localStorage
-      if (state.backendConnected) {
-        try {
-          const created = await apiRequest("/complaints", {
-            method: "POST",
-            body: JSON.stringify({
-              state: validated.stateVal,
-              district: validated.districtVal,
-              department: validated.department,
-              category: validated.category,
-              description: validated.description,
-              language: validated.language,
-              filed_date: validated.dateVal,
-              citizen_name: validated.citizenName || null,
-              mobile_number: dom.regMobileNumber.value.trim() || null,
-              priority: validated.priority,
-              is_repeat: validated.isRepeat
-            })
-          });
-          newRecord = mapApiComplaint(created);
-          usedBackend = true;
-        } catch (err) {
-          if (err && err.status) {
-            showToast(`Validation error: ${err.message}`);
-            return;
+      const newRecord = normalizeComplaint({
+        id: uniqueId,
+        state: validated.stateVal,
+        district: validated.districtVal,
+        department: validated.department,
+        category: validated.category,
+        title: headline,
+        description: validated.description,
+        language: validated.language,
+        status: initialStatus,
+        priority: validated.priority,
+        isRepeat: validated.isRepeat,
+        repeatCount: validated.isRepeat ? 2 : 1,
+        filedDate: validated.dateVal,
+        citizenAlias: validated.citizenName || "Anonymous Citizen (Demo)",
+        maskedContact: validated.maskedContact,
+        officerActions: [
+          {
+            action_type: "Ticket Registered",
+            previous_status: "",
+            new_status: initialStatus,
+            officer_role: "Citizen Grievance Portal (Browser Demo)",
+            action_note: "Registered locally in browser localStorage (DEMO DATA).",
+            created_at: new Date().toISOString()
           }
-          updateBackendBadge(false);
-        }
-      }
-
-      if (!newRecord) {
-        const uniqueId = generateUniqueComplaintId();
-        const headline =
-          validated.description.length > 68
-            ? `${validated.description.slice(0, 65)}...`
-            : validated.description;
-
-        newRecord = {
-          id: uniqueId,
-          state: validated.stateVal,
-          district: validated.districtVal,
-          department: validated.department,
-          category: validated.category,
-          title: headline,
-          description: validated.description,
-          language: validated.language,
-          status: validated.priority === "High" && validated.isRepeat ? "Escalated" : "Pending",
-          priority: validated.priority,
-          isRepeat: validated.isRepeat,
-          repeatCount: validated.isRepeat ? 2 : 1,
-          filedDate: validated.dateVal,
-          citizenAlias: validated.citizenName || "Anonymous Citizen (Demo)",
-          maskedContact: validated.maskedContact
-        };
-      }
+        ]
+      });
 
       state.complaints.unshift(newRecord);
       state.lastCreatedComplaintId = newRecord.id;
@@ -4168,7 +4005,7 @@
       state.notifications.unshift({
         id: `NOTIF-${Date.now()}`,
         title: `New MP Complaint: ${newRecord.id}`,
-        body: `${formatDistrictLabel(newRecord.district)} · ${newRecord.department} (${newRecord.language}) saved in ${usedBackend ? "SQLite database" : "demo storage"}.`,
+        body: `${formatDistrictLabel(newRecord.district)} · ${newRecord.department} (${newRecord.language}) saved in browser demo storage.`,
         severity: newRecord.isRepeat ? "warning" : "info",
         time: "Just now",
         read: false,
@@ -4183,17 +4020,38 @@
 
       resetRegistrationForm();
       resetAllFilters(false);
+      updateScopedDepartmentAndCategorySelects();
       renderDashboard();
       showToast(
-        `Registered ${newRecord.id} for ${formatDistrictLabel(newRecord.district, "en")} (${usedBackend ? "SQLite" : "localStorage"}).`
+        `Registered ${newRecord.id} for ${formatDistrictLabel(newRecord.district, "en")} (localStorage).`
       );
     });
 
-    // Table Inspect, Inline Status Update & Detail Modal
+    // Table Inspect, Delete, Inline Status Update & Detail Modal
     dom.complaintsTableBody.addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-inspect-id]");
-      if (!btn) return;
-      openComplaintDetail(btn.dataset.inspectId);
+      const inspectBtn = e.target.closest("[data-inspect-id]");
+      if (inspectBtn) {
+        openComplaintDetail(inspectBtn.dataset.inspectId);
+        return;
+      }
+
+      const deleteBtn = e.target.closest("[data-delete-id]");
+      if (deleteBtn) {
+        if (deleteBtn.dataset.armed === "true") {
+          deleteComplaint(deleteBtn.dataset.deleteId, false);
+        } else {
+          deleteBtn.dataset.armed = "true";
+          deleteBtn.classList.add("armed");
+          deleteBtn.textContent = "Confirm?";
+          setTimeout(() => {
+            if (deleteBtn.isConnected) {
+              deleteBtn.dataset.armed = "false";
+              deleteBtn.classList.remove("armed");
+              deleteBtn.textContent = "Delete";
+            }
+          }, 4000);
+        }
+      }
     });
 
     dom.complaintsTableBody.addEventListener("change", (e) => {
@@ -4218,6 +4076,27 @@
       if (!state.selectedComplaintId) return;
       updateComplaintStatus(state.selectedComplaintId, dom.detailStatusSelect.value, true);
     });
+
+    if (dom.deleteDetailComplaintBtn) {
+      dom.deleteDetailComplaintBtn.addEventListener("click", () => {
+        if (!state.selectedComplaintId) return;
+        const btn = dom.deleteDetailComplaintBtn;
+        if (btn.dataset.armed === "true") {
+          deleteComplaint(state.selectedComplaintId, true);
+        } else {
+          btn.dataset.armed = "true";
+          btn.classList.add("armed");
+          btn.textContent = "Confirm Delete?";
+          setTimeout(() => {
+            if (btn.isConnected && btn.dataset.armed === "true") {
+              btn.dataset.armed = "false";
+              btn.classList.remove("armed");
+              btn.textContent = "Delete Ticket";
+            }
+          }, 4000);
+        }
+      });
+    }
 
     // Notifications Controls
     dom.markAllReadBtn.addEventListener("click", () => {
@@ -4290,10 +4169,9 @@
     updateScopedDepartmentAndCategorySelects();
     populateRegistrationSelects();
     bindEvents();
+    renderDemoStorageBadge();
     applyActiveView();
     renderDashboard();
-    // Attempt live FastAPI + SQLite sync without blocking initial UI render
-    syncFromBackend();
   }
 
   init();

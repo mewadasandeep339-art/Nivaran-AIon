@@ -129,7 +129,7 @@
             <span id="backendStatusDot" class="pulse-dot" aria-hidden="true"></span>
             <span id="backendStatusText">LocalStorage Demo Mode</span>
           </div>
-          <p>Centralized 55-district MP config with FastAPI + SQLite sync &amp; localStorage fallback. No official govt database link.</p>
+          <p>Centralized 55-district MP config powered by browser localStorage DEMO DATA. Works 100% client-side with no external APIs or govt database link.</p>
           <button id="resetDemoBtn" class="btn btn-outline btn-sm btn-full" type="button">
             Reset Demo Dataset
           </button>
@@ -937,6 +937,7 @@
           <button class="btn btn-primary btn-sm" data-quick-status="Resolved" type="button">Resolved</button>
         </div>
         <div class="status-updater">
+          <button id="deleteDetailComplaintBtn" class="btn btn-danger-outline btn-sm" type="button">Delete Ticket</button>
           <label for="detailStatusSelect">Status:</label>
           <select id="detailStatusSelect">
             <option value="Pending">Pending</option>
