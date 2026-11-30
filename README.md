@@ -105,34 +105,34 @@ Nivaran AI is an AI-powered public grievance analytics and decision-support prot
 ### Option A: Run Frontend Only (Zero Setup)
 Open `index.html` directly in any modern browser, or serve the root folder with any static HTTP server. The dashboard runs using fictional `DEMO DATA` persisted in browser `localStorage`.
 
-### Option B: Run Full Stack (Frontend + FastAPI + SQLite)
+### Option B: Run Full Stack Locally (Frontend + FastAPI + SQLite)
 
 #### 1. Install Backend Dependencies
 Requires **Python 3.10+**.
 ```powershell
-cd backend
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r backend/requirements.txt
 ```
-*(Optional for neural multilingual embeddings when internet/model cache is available: `pip install sentence-transformers`)*
 
-#### 2. Start the FastAPI + SQLite Server
+#### 2. Start the FastAPI + SQLite Server (from Repository Root)
 ```powershell
-cd backend
-uvicorn main:app --reload --host 127.0.0.1 --port 8000
+uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
+- Web Dashboard: http://127.0.0.1:8000/
 - Swagger API Docs: http://127.0.0.1:8000/docs
 - Health Endpoint: http://127.0.0.1:8000/api/health
 
-#### 3. Serve the Frontend
-Serve the project root (for example, `http://localhost:8780/`) and open it in your browser. The sidebar footer badge automatically switches to **FastAPI + SQLite Connected**.
-
-#### 4. Run Automated Backend Tests
+#### 3. Run Automated Backend Tests
 ```powershell
-cd backend
-pytest -v
+pytest backend/test_api.py -v
 ```
+
+### Option C: Deploy on Vercel
+- Root `pyproject.toml` configures `[tool.vercel] entrypoint = "backend.main:app"`.
+- Root `requirements.txt` and `pyproject.toml` keep serverless dependencies lean (`fastapi`, `uvicorn`, `pydantic`), while `backend/main.py` serves both `/api/*` endpoints and root frontend files (`index.html`, `style.css`, `script.js`, `mp-config.js`).
+- `backend/database.py` automatically uses `/tmp/nivaran_ai.db` on Vercel (since `/var/task` is read-only). Note: `/tmp` SQLite data is ephemeral across serverless cold starts and is intended for DEMO DATA only.
+- Optional environment variables in Vercel Project Settings:
+  - `ALLOWED_ORIGINS` (comma-separated allowed CORS origins; defaults to `*`)
+  - `NIVARAN_DB_PATH` (custom writable database path override if needed)
 
 ---
 

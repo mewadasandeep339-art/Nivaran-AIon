@@ -14,32 +14,64 @@ Note: Uses fictional DEMO DATA only. Not affiliated with CM Helpline 181.
 from __future__ import annotations
 
 import json
+import os
 import random
+import tempfile
 from contextlib import asynccontextmanager
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Optional
 
 from fastapi import FastAPI, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 
-from ai_analyzer import analyze_complaint_text
-from database import DB_PATH, get_connection, init_db, utc_now_iso
-from models import (
-    AIAnalysisOut,
-    AIAnalysisRequest,
-    ComplaintCreate,
-    ComplaintDetailOut,
-    ComplaintOut,
-    ComplaintStatusUpdate,
-    DepartmentStatsOut,
-    DistrictStatsOut,
-    OfficerActionCreate,
-    OfficerActionOut,
-    PreventiveActionReviewRequest,
-    RootCauseAnalyticsOut,
-    mask_mobile_number,
-)
-from root_cause_engine import analyze_root_causes
+try:
+    from .ai_analyzer import analyze_complaint_text
+    from .database import DB_PATH, get_connection, init_db, utc_now_iso
+    from .models import (
+        AIAnalysisOut,
+        AIAnalysisRequest,
+        ComplaintCreate,
+        ComplaintDetailOut,
+        ComplaintOut,
+        ComplaintStatusUpdate,
+        DepartmentStatsOut,
+        DistrictStatsOut,
+        OfficerActionCreate,
+        OfficerActionOut,
+        PreventiveActionReviewRequest,
+        RootCauseAnalyticsOut,
+        mask_mobile_number,
+    )
+    from .root_cause_engine import analyze_root_causes
+except ImportError:
+    from ai_analyzer import analyze_complaint_text
+    from database import DB_PATH, get_connection, init_db, utc_now_iso
+    from models import (
+        AIAnalysisOut,
+        AIAnalysisRequest,
+        ComplaintCreate,
+        ComplaintDetailOut,
+        ComplaintOut,
+        ComplaintStatusUpdate,
+        DepartmentStatsOut,
+        DistrictStatsOut,
+        OfficerActionCreate,
+        OfficerActionOut,
+        PreventiveActionReviewRequest,
+        RootCauseAnalyticsOut,
+        mask_mobile_number,
+    )
+    from root_cause_engine import analyze_root_causes
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+ALLOWED_STATIC_FILES: dict[str, tuple[str, str]] = {
+    "index.html": ("index.html", "text/html; charset=utf-8"),
+    "style.css": ("style.css", "text/css; charset=utf-8"),
+    "script.js": ("script.js", "application/javascript; charset=utf-8"),
+    "mp-config.js": ("mp-config.js", "application/javascript; charset=utf-8"),
+}
 
 
 @asynccontextmanager
@@ -59,14 +91,54 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Allow local static servers and browser file origins during hackathon development
+# Configure CORS via ALLOWED_ORIGINS env var (defaults to '*' for demo/preview URLs)
+_raw_origins = os.environ.get("ALLOWED_ORIGINS", "*").strip()
+_allowed_origins = [o.strip() for o in _raw_origins.split(",") if o.strip()] or ["*"]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_allowed_origins,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def _serve_frontend_asset(asset_key: str) -> FileResponse:
+    """Serve allowlisted root frontend static files cleanly for Vercel & local Uvicorn."""
+    filename, media_type = ALLOWED_STATIC_FILES[asset_key]
+    target = ROOT_DIR / filename
+    if not target.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Frontend asset '{filename}' not found.",
+        )
+    return FileResponse(path=target, media_type=media_type)
+
+
+@app.get("/", include_in_schema=False)
+def serve_index() -> FileResponse:
+    return _serve_frontend_asset("index.html")
+
+
+@app.get("/index.html", include_in_schema=False)
+def serve_index_explicit() -> FileResponse:
+    return _serve_frontend_asset("index.html")
+
+
+@app.get("/style.css", include_in_schema=False)
+def serve_style_css() -> FileResponse:
+    return _serve_frontend_asset("style.css")
+
+
+@app.get("/script.js", include_in_schema=False)
+def serve_script_js() -> FileResponse:
+    return _serve_frontend_asset("script.js")
+
+
+@app.get("/mp-config.js", include_in_schema=False)
+def serve_mp_config_js() -> FileResponse:
+    return _serve_frontend_asset("mp-config.js")
 
 
 def _row_to_complaint_out(row: Any) -> dict[str, Any]:
@@ -112,6 +184,8 @@ def health_check() -> dict[str, Any]:
         "status": "ok",
         "service": "Nivaran AI Backend",
         "state": "Madhya Pradesh",
+        "environment": "vercel" if (os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV")) else "local",
+        "sqlite_storage": "tmp" if str(DB_PATH).startswith(tempfile.gettempdir()) else "local",
         "districts_configured": dist_cnt,
         "demo_complaints_count": total,
         "demo_notice": "DEMO DATA only — not integrated with CM Helpline 181 or official govt databases.",

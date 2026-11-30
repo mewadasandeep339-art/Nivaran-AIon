@@ -11,8 +11,11 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-import database
-import main
+try:
+    from backend import database, main
+except ImportError:
+    import database
+    import main
 
 
 @pytest.fixture()
@@ -24,6 +27,21 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     database.init_db(temp_db, force_reset=True)
     with TestClient(main.app) as test_client:
         yield test_client
+
+
+def test_frontend_static_routes_served(client: TestClient) -> None:
+    for route, expected_type in [
+        ("/", "text/html"),
+        ("/index.html", "text/html"),
+        ("/style.css", "text/css"),
+        ("/script.js", "application/javascript"),
+        ("/mp-config.js", "application/javascript"),
+        ("/docs", "text/html"),
+        ("/openapi.json", "application/json"),
+    ]:
+        resp = client.get(route)
+        assert resp.status_code == 200
+        assert expected_type in resp.headers.get("content-type", "")
 
 
 def test_health_and_55_districts(client: TestClient) -> None:

@@ -15,12 +15,36 @@ Note: All pre-loaded data is fictional DEMO DATA for hackathon testing.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-DB_PATH = Path(__file__).resolve().parent / "nivaran_ai.db"
+LOCAL_DB_PATH = Path(__file__).resolve().parent / "nivaran_ai.db"
+
+
+def resolve_db_path() -> Path:
+    """Resolve a writable SQLite path for both local dev and Vercel serverless (/tmp)."""
+    env_path = os.environ.get("NIVARAN_DB_PATH", "").strip()
+    if env_path:
+        return Path(env_path)
+
+    # Vercel & AWS Lambda mount the deployment bundle read-only; /tmp is writable
+    is_serverless = bool(
+        os.environ.get("VERCEL")
+        or os.environ.get("VERCEL_ENV")
+        or os.environ.get("AWS_LAMBDA_FUNCTION_NAME")
+    )
+    if is_serverless or not os.access(LOCAL_DB_PATH.parent, os.W_OK):
+        return Path(tempfile.gettempdir()) / "nivaran_ai.db"
+
+    return LOCAL_DB_PATH
+
+
+DB_PATH = resolve_db_path()
+_INITIALIZED_PATHS: set[str] = set()
 
 # All 55 Madhya Pradesh Districts (English + Hindi + Administrative Division)
 MP_DISTRICTS: list[dict[str, Any]] = [
@@ -125,12 +149,23 @@ def utc_now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def get_connection(db_path: Path | str = DB_PATH) -> sqlite3.Connection:
-    """Open a SQLite connection with dictionary-like row access and foreign keys."""
-    conn = sqlite3.connect(str(db_path))
+def _open_raw_connection(db_path: Path | str = DB_PATH) -> sqlite3.Connection:
+    """Open a raw SQLite connection without triggering lazy initialization."""
+    target = Path(db_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(target), check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
     return conn
+
+
+def get_connection(db_path: Path | str = DB_PATH) -> sqlite3.Connection:
+    """Open a SQLite connection and ensure schema/seed exist on serverless cold starts."""
+    target = Path(db_path)
+    key = str(target.resolve()) if target.exists() else str(target)
+    if key not in _INITIALIZED_PATHS or not target.exists():
+        init_db(target)
+    return _open_raw_connection(target)
 
 
 def create_tables(conn: sqlite3.Connection) -> None:
@@ -538,8 +573,14 @@ def seed_demo_complaints(conn: sqlite3.Connection, force_reset: bool = False) ->
 
 def init_db(db_path: Path | str = DB_PATH, force_reset: bool = False) -> None:
     """Initialize SQLite schema and seed reference + demo tables."""
-    with get_connection(db_path) as conn:
-        create_tables(conn)
-        seed_reference_tables(conn)
-        seed_demo_complaints(conn, force_reset=force_reset)
-        conn.commit()
+    target = Path(db_path)
+    conn = _open_raw_connection(target)
+    try:
+        with conn:
+            create_tables(conn)
+            seed_reference_tables(conn)
+            seed_demo_complaints(conn, force_reset=force_reset)
+    finally:
+        conn.close()
+    key = str(target.resolve()) if target.exists() else str(target)
+    _INITIALIZED_PATHS.add(key)

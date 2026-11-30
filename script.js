@@ -21,7 +21,8 @@
 
   const STORAGE_KEY = "nivaran_ai_mp_demo_complaints_v4";
   const ACTIONS_STORAGE_KEY = "nivaran_ai_mp_preventive_actions_v1";
-  const API_BASE_URL = "http://127.0.0.1:8000/api";
+  let apiBaseUrl =
+    window.location.protocol === "file:" ? "http://127.0.0.1:8000/api" : "/api";
   const MP_STATE = CONFIG.state;
   const MP_DISTRICTS = CONFIG.districts;
   const MP_DEPARTMENTS = CONFIG.departments.map((d) => d.name);
@@ -979,11 +980,11 @@
     }
   }
 
-  async function apiRequest(path, options = {}, timeoutMs = 2400) {
+  async function apiRequest(path, options = {}, timeoutMs = 8000) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const response = await fetch(`${API_BASE_URL}${path}`, {
+      const response = await fetch(`${apiBaseUrl}${path}`, {
         headers: {
           "Content-Type": "application/json",
           ...(options.headers || {})
@@ -1010,38 +1011,55 @@
   }
 
   async function syncFromBackend(queryParams = "") {
+    const suffix = queryParams ? `?${queryParams}` : "";
+    let rows = null;
+
     try {
-      const suffix = queryParams ? `?${queryParams}` : "";
-      const rows = await apiRequest(`/complaints${suffix}`);
-      if (Array.isArray(rows)) {
-        state.complaints = rows.map(mapApiComplaint);
-        saveComplaintsToStorage();
-        updateBackendBadge(true);
-
-        try {
-          const rc = await apiRequest("/root-causes?district=all");
-          if (rc && Array.isArray(rc.clusters)) {
-            rc.clusters.forEach((cl) => {
-              if (cl.action_status && cl.action_status !== "Pending Review") {
-                state.preventiveActions[cl.action_id] = {
-                  status: cl.action_status,
-                  officer_name: cl.officer_name || "",
-                  review_note: cl.review_note || "",
-                  reviewed_at: cl.reviewed_at || ""
-                };
-              }
-            });
-            savePreventiveActions();
-          }
-        } catch (_rcErr) {
-          // Keep local preventive actions if root cause sync fails
-        }
-
-        updateScopedDepartmentAndCategorySelects();
-        renderDashboard();
-      }
+      rows = await apiRequest(`/complaints${suffix}`);
     } catch (_err) {
-      updateBackendBadge(false);
+      // On a separate local static server (e.g. :8780), retry local FastAPI on :8000
+      const isLocalHost =
+        window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+      if (isLocalHost && apiBaseUrl === "/api") {
+        apiBaseUrl = "http://127.0.0.1:8000/api";
+        try {
+          rows = await apiRequest(`/complaints${suffix}`);
+        } catch (_retryErr) {
+          updateBackendBadge(false);
+          return;
+        }
+      } else {
+        updateBackendBadge(false);
+        return;
+      }
+    }
+
+    if (Array.isArray(rows)) {
+      state.complaints = rows.map(mapApiComplaint);
+      saveComplaintsToStorage();
+      updateBackendBadge(true);
+
+      try {
+        const rc = await apiRequest("/root-causes?district=all");
+        if (rc && Array.isArray(rc.clusters)) {
+          rc.clusters.forEach((cl) => {
+            if (cl.action_status && cl.action_status !== "Pending Review") {
+              state.preventiveActions[cl.action_id] = {
+                status: cl.action_status,
+                officer_name: cl.officer_name || "",
+                review_note: cl.review_note || "",
+                reviewed_at: cl.reviewed_at || ""
+              };
+            }
+          });
+          savePreventiveActions();
+        }
+      } catch (_rcErr) {
+        // Keep local preventive actions if root cause sync fails
+      }
+
+      updateScopedDepartmentAndCategorySelects();
+      renderDashboard();
     }
   }
 

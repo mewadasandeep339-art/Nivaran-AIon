@@ -14,7 +14,10 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-from database import MP_DEPARTMENTS, MP_DISTRICTS
+try:
+    from .database import MP_DEPARTMENTS, MP_DISTRICTS
+except ImportError:
+    from database import MP_DEPARTMENTS, MP_DISTRICTS
 
 VALID_DISTRICT_NAMES = {d["name"] for d in MP_DISTRICTS}
 VALID_DEPARTMENT_NAMES = {d["name"] for d in MP_DEPARTMENTS}

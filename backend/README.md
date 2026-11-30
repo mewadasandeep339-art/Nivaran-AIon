@@ -30,15 +30,23 @@ pip install -r requirements.txt
 ```
 
 ### 3. Start the FastAPI Server
+From repository root:
+```powershell
+uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
+```
+Or from `backend/`:
 ```powershell
 uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 Once running:
+- **Web Dashboard:** http://127.0.0.1:8000/
 - **Interactive Swagger API Docs:** http://127.0.0.1:8000/docs
 - **Health Check:** http://127.0.0.1:8000/api/health
 
-When the FastAPI server is running on port `8000`, the frontend dashboard (`index.html`) automatically switches from **LocalStorage Demo Mode** to **FastAPI + SQLite Connected** via `fetch()`.
+### Vercel Serverless Deployment Notes
+- Root `pyproject.toml` points Vercel to `backend.main:app` (`[tool.vercel] entrypoint = "backend.main:app"`).
+- `database.py` automatically resolves SQLite to `/tmp/nivaran_ai.db` when `VERCEL` is set (ephemeral demo storage across cold starts).
 
 ---
 
