@@ -28,11 +28,11 @@ Nivaran AI is an AI-powered public grievance analytics and decision-support prot
 
 ```text
 +-----------------------------------------------------------------------+
-|                    Frontend (HTML5 + CSS3 + Vanilla JS)               |
-|  - index.html        : Blue & White GovTech Dashboard & Portal        |
-|  - style.css         : Responsive layout (Desktop / Tablet / Mobile)  |
-|  - mp-config.js      : Centralized 55-District MP Config (EN + HI)    |
-|  - script.js         : State, Canvas Charts, fetch() API + Fallback   |
+|                    Frontend (public/ — HTML5 + CSS3 + Vanilla JS)      |
+|  - public/index.html : Blue & White GovTech Dashboard & Portal        |
+|  - public/style.css  : Responsive layout (Desktop / Tablet / Mobile)  |
+|  - public/mp-config.js: Centralized 55-District MP Config (EN + HI)   |
+|  - public/script.js  : State, Canvas Charts, fetch() API + Fallback   |
 +-----------------------------------+-----------------------------------+
                                     | REST / JSON (fetch)
                                     | (Automatic localStorage fallback if offline)
@@ -103,14 +103,14 @@ Nivaran AI is an AI-powered public grievance analytics and decision-support prot
 ## Installation & Execution Guide
 
 ### Option A: Run Frontend Only (Zero Setup)
-Open `index.html` directly in any modern browser, or serve the root folder with any static HTTP server. The dashboard runs using fictional `DEMO DATA` persisted in browser `localStorage`.
+Open `public/index.html` directly in any modern browser, or serve the `public/` folder with any static HTTP server. The dashboard runs using fictional `DEMO DATA` persisted in browser `localStorage`.
 
 ### Option B: Run Full Stack Locally (Frontend + FastAPI + SQLite)
 
 #### 1. Install Backend Dependencies
 Requires **Python 3.10+**.
 ```powershell
-pip install -r backend/requirements.txt
+pip install -r requirements-dev.txt
 ```
 
 #### 2. Start the FastAPI + SQLite Server (from Repository Root)
@@ -126,9 +126,10 @@ uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 pytest backend/test_api.py -v
 ```
 
-### Option C: Deploy on Vercel
-- Root `pyproject.toml` configures `[tool.vercel] entrypoint = "backend.main:app"`.
-- Root `requirements.txt` and `pyproject.toml` keep serverless dependencies lean (`fastapi`, `uvicorn`, `pydantic`), while `backend/main.py` serves both `/api/*` endpoints and root frontend files (`index.html`, `style.css`, `script.js`, `mp-config.js`).
+### Option C: Deploy on Vercel (Single Unified Project)
+- Frontend static files (`index.html`, `style.css`, `script.js`, `mp-config.js`) live in `public/` so Vercel serves `/` and static assets directly from CDN without conflicting with `pyproject.toml`.
+- Root `pyproject.toml` configures `[tool.vercel] entrypoint = "backend.main:app"`, and root `requirements.txt` keeps serverless dependencies lean (`fastapi`, `uvicorn`, `pydantic`).
+- `backend/main.py` also serves `public/` assets locally and handles `/api/*` and `/docs`.
 - `backend/database.py` automatically uses `/tmp/nivaran_ai.db` on Vercel (since `/var/task` is read-only). Note: `/tmp` SQLite data is ephemeral across serverless cold starts and is intended for DEMO DATA only.
 - Optional environment variables in Vercel Project Settings:
   - `ALLOWED_ORIGINS` (comma-separated allowed CORS origins; defaults to `*`)

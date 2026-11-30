@@ -1,6 +1,4 @@
-fastapi>=0.115.0
-uvicorn[standard]>=0.30.0
-pydantic>=2.7.0
+-r requirements.txt
 scikit-learn>=1.5.0
 numpy>=1.26.0
 # Optional multilingual neural embeddings (paraphrase-multilingual-MiniLM-L12-v2):

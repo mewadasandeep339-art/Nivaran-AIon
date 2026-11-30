@@ -22,11 +22,11 @@ Beginner-friendly Python backend for **Nivaran AI** ("From Complaints to Solutio
 Install Python 3.10+ from https://www.python.org/downloads/ (ensure **"Add Python to PATH"** is checked during Windows setup).
 
 ### 2. Create Virtual Environment & Install Dependencies
+From repository root:
 ```powershell
-cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 ```
 
 ### 3. Start the FastAPI Server

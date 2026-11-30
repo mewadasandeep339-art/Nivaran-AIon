@@ -66,6 +66,7 @@ except ImportError:
     from root_cause_engine import analyze_root_causes
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
+PUBLIC_DIR = ROOT_DIR / "public"
 ALLOWED_STATIC_FILES: dict[str, tuple[str, str]] = {
     "index.html": ("index.html", "text/html; charset=utf-8"),
     "style.css": ("style.css", "text/css; charset=utf-8"),
@@ -105,9 +106,10 @@ app.add_middleware(
 
 
 def _serve_frontend_asset(asset_key: str) -> FileResponse:
-    """Serve allowlisted root frontend static files cleanly for Vercel & local Uvicorn."""
+    """Serve allowlisted frontend static files from public/ (with root fallback) for Vercel & local Uvicorn."""
     filename, media_type = ALLOWED_STATIC_FILES[asset_key]
-    target = ROOT_DIR / filename
+    public_target = PUBLIC_DIR / filename
+    target = public_target if public_target.is_file() else ROOT_DIR / filename
     if not target.is_file():
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
