@@ -730,75 +730,67 @@
     }
   ];
 
-  function buildComplete55DistrictSeed(config, normalizeFn) {
-    const districts = config.districts;
+  function createDistrictPrimaryRecord(seq, idx, dist, config) {
     const departments = config.departments.map((d) => d.name);
-    const deptCats = config.departmentCategories;
-    const base = INITIAL_MP_COMPLAINTS.map((c) => normalizeFn(c));
-    const covered = new Set(base.map((c) => c.district));
+    const dept = departments[idx % departments.length];
+    const cats = config.departmentCategories[dept] || ["General Service"];
+    const cat = cats[idx % cats.length];
+    const isHindi = idx % 2 === 1;
+    const isRepeat = idx % 3 !== 2;
     const statuses = ["Pending", "In Progress", "Resolved", "Escalated"];
     const priorities = ["High", "Medium", "Low"];
+    return {
+      id: `NIV-MP-${seq}`,
+      state: "Madhya Pradesh",
+      district: dist.name,
+      department: dept,
+      category: cat,
+      title: isHindi ? `${dist.nameHi} वार्ड ${(idx % 12) + 1} में ${cat} से संबंधित डेमो शिकायत` : `${cat} service delivery complaint in ${dist.name} Ward ${(idx % 12) + 1}`,
+      description: isHindi ? `DEMO DATA: ${dist.nameHi} (${dist.name}) के नागरिकों द्वारा ${dept} के अंतर्गत ${cat} हेतु काल्पनिक परीक्षण शिकायत।` : `DEMO DATA: Simulated fictional grievance for ${dist.name} under ${dept} (${cat}) for district-wise dashboard testing.`,
+      language: isHindi ? "Hindi" : "English",
+      status: statuses[idx % statuses.length],
+      priority: priorities[idx % priorities.length],
+      isRepeat,
+      repeatCount: isRepeat ? 2 + (idx % 5) : 1,
+      filedDate: `2026-11-${String(18 + (idx % 12)).padStart(2, "0")}`,
+      citizenAlias: isHindi ? `नागरिक ${dist.nameHi} (Demo)` : `Citizen #${dist.id} (Demo)`
+    };
+  }
+
+  function createDistrictResolvedRecord(seq, idx, dist, config) {
+    const departments = config.departments.map((d) => d.name);
+    const dept2 = departments[(idx + 2) % departments.length];
+    const cat2 = (config.departmentCategories[dept2] || ["Civic Service"])[0];
+    return {
+      id: `NIV-MP-${seq}`,
+      state: "Madhya Pradesh",
+      district: dist.name,
+      department: dept2,
+      category: cat2,
+      title: `${cat2} follow-up resolution log in ${dist.name}`,
+      description: `DEMO DATA: Secondary fictional record showing resolved status under ${dept2} in ${dist.name}.`,
+      language: "English",
+      status: "Resolved",
+      priority: "Low",
+      isRepeat: false,
+      repeatCount: 1,
+      filedDate: `2026-11-${String(12 + (idx % 10)).padStart(2, "0")}`,
+      citizenAlias: `Civic Forum ${dist.name} (Demo)`
+    };
+  }
+
+  function buildComplete55DistrictSeed(config, normalizeFn) {
+    const base = INITIAL_MP_COMPLAINTS.map((c) => normalizeFn(c));
+    const covered = new Set(base.map((c) => c.district));
     let seq = 2637;
 
-    districts.forEach((dist, idx) => {
+    config.districts.forEach((dist, idx) => {
       if (covered.has(dist.name)) return;
-
-      const dept = departments[idx % departments.length];
-      const cats = deptCats[dept] || ["General Service"];
-      const cat = cats[idx % cats.length];
-      const isHindi = idx % 2 === 1;
-      const isRepeat = idx % 3 !== 2;
-      const status = statuses[idx % statuses.length];
-      const priority = priorities[idx % priorities.length];
-      const day = String(18 + (idx % 12)).padStart(2, "0");
-
-      base.push(
-        normalizeFn({
-          id: "NIV-MP-" + (seq++),
-          state: "Madhya Pradesh",
-          district: dist.name,
-          department: dept,
-          category: cat,
-          title: isHindi
-            ? dist.nameHi + " वार्ड " + ((idx % 12) + 1) + " में " + cat + " से संबंधित डेमो शिकायत"
-            : cat + " service delivery complaint in " + dist.name + " Ward " + ((idx % 12) + 1),
-          description: isHindi
-            ? "DEMO DATA: " + dist.nameHi + " (" + dist.name + ") के नागरिकों द्वारा " + dept + " के अंतर्गत " + cat + " हेतु काल्पनिक परीक्षण शिकायत।"
-            : "DEMO DATA: Simulated fictional grievance for " + dist.name + " under " + dept + " (" + cat + ") for district-wise dashboard testing.",
-          language: isHindi ? "Hindi" : "English",
-          status,
-          priority,
-          isRepeat,
-          repeatCount: isRepeat ? 2 + (idx % 5) : 1,
-          filedDate: "2026-11-" + day,
-          citizenAlias: isHindi ? "नागरिक " + dist.nameHi + " (Demo)" : "Citizen #" + dist.id + " (Demo)"
-        })
-      );
-
+      base.push(normalizeFn(createDistrictPrimaryRecord(seq++, idx, dist, config)));
       if (idx % 2 === 0) {
-        const dept2 = departments[(idx + 2) % departments.length];
-        const cat2 = (deptCats[dept2] || ["Civic Service"])[0];
-        base.push(
-          normalizeFn({
-            id: "NIV-MP-" + (seq++),
-            state: "Madhya Pradesh",
-            district: dist.name,
-            department: dept2,
-            category: cat2,
-            title: cat2 + " follow-up resolution log in " + dist.name,
-            description: "DEMO DATA: Secondary fictional record showing resolved status under " + dept2 + " in " + dist.name + ".",
-            language: "English",
-            status: "Resolved",
-            priority: "Low",
-            isRepeat: false,
-            repeatCount: 1,
-            filedDate: "2026-11-" + String(12 + (idx % 10)).padStart(2, "0"),
-            citizenAlias: "Civic Forum " + dist.name + " (Demo)"
-          })
-        );
+        base.push(normalizeFn(createDistrictResolvedRecord(seq++, idx, dist, config)));
       }
     });
-
     return base;
   }
 

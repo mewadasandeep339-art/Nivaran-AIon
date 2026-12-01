@@ -174,71 +174,72 @@ def get_connection(db_path: Path | str = DB_PATH) -> Iterator[sqlite3.Connection
         conn.close()
 
 
+_SCHEMA_SQL = """
+    CREATE TABLE IF NOT EXISTS districts (
+        id INTEGER PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE,
+        name_hi TEXT NOT NULL,
+        division TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS departments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        name_hi TEXT NOT NULL,
+        categories_json TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS complaints (
+        id TEXT PRIMARY KEY,
+        state TEXT NOT NULL DEFAULT 'Madhya Pradesh',
+        district_id INTEGER NOT NULL,
+        department_id INTEGER NOT NULL,
+        category TEXT NOT NULL,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL,
+        language TEXT NOT NULL DEFAULT 'English',
+        status TEXT NOT NULL DEFAULT 'Pending',
+        priority TEXT NOT NULL DEFAULT 'Medium',
+        is_repeat INTEGER NOT NULL DEFAULT 0,
+        repeat_count INTEGER NOT NULL DEFAULT 1,
+        filed_date TEXT NOT NULL,
+        citizen_alias TEXT NOT NULL DEFAULT 'Anonymous Citizen (Demo)',
+        masked_contact TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (district_id) REFERENCES districts(id),
+        FOREIGN KEY (department_id) REFERENCES departments(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS officer_actions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        complaint_id TEXT NOT NULL,
+        action_type TEXT NOT NULL,
+        previous_status TEXT NOT NULL DEFAULT '',
+        new_status TEXT NOT NULL DEFAULT '',
+        action_note TEXT NOT NULL,
+        officer_role TEXT NOT NULL DEFAULT 'District Nodal Officer (Demo)',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (complaint_id) REFERENCES complaints(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS preventive_actions (
+        action_id TEXT PRIMARY KEY,
+        district TEXT NOT NULL,
+        department TEXT NOT NULL,
+        category TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'Pending Review',
+        officer_name TEXT NOT NULL DEFAULT '',
+        review_note TEXT NOT NULL DEFAULT '',
+        reviewed_at TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL
+    );
+"""
+
+
 def create_tables(conn: sqlite3.Connection) -> None:
-    """Create the 4 core SQLite tables if they do not exist."""
-    conn.executescript(
-        """
-        CREATE TABLE IF NOT EXISTS districts (
-            id INTEGER PRIMARY KEY,
-            name TEXT NOT NULL UNIQUE,
-            name_hi TEXT NOT NULL,
-            division TEXT NOT NULL
-        );
-
-        CREATE TABLE IF NOT EXISTS departments (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL UNIQUE,
-            name_hi TEXT NOT NULL,
-            categories_json TEXT NOT NULL
-        );
-
-        CREATE TABLE IF NOT EXISTS complaints (
-            id TEXT PRIMARY KEY,
-            state TEXT NOT NULL DEFAULT 'Madhya Pradesh',
-            district_id INTEGER NOT NULL,
-            department_id INTEGER NOT NULL,
-            category TEXT NOT NULL,
-            title TEXT NOT NULL,
-            description TEXT NOT NULL,
-            language TEXT NOT NULL DEFAULT 'English',
-            status TEXT NOT NULL DEFAULT 'Pending',
-            priority TEXT NOT NULL DEFAULT 'Medium',
-            is_repeat INTEGER NOT NULL DEFAULT 0,
-            repeat_count INTEGER NOT NULL DEFAULT 1,
-            filed_date TEXT NOT NULL,
-            citizen_alias TEXT NOT NULL DEFAULT 'Anonymous Citizen (Demo)',
-            masked_contact TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            FOREIGN KEY (district_id) REFERENCES districts(id),
-            FOREIGN KEY (department_id) REFERENCES departments(id)
-        );
-
-        CREATE TABLE IF NOT EXISTS officer_actions (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            complaint_id TEXT NOT NULL,
-            action_type TEXT NOT NULL,
-            previous_status TEXT NOT NULL DEFAULT '',
-            new_status TEXT NOT NULL DEFAULT '',
-            action_note TEXT NOT NULL,
-            officer_role TEXT NOT NULL DEFAULT 'District Nodal Officer (Demo)',
-            created_at TEXT NOT NULL,
-            FOREIGN KEY (complaint_id) REFERENCES complaints(id) ON DELETE CASCADE
-        );
-
-        CREATE TABLE IF NOT EXISTS preventive_actions (
-            action_id TEXT PRIMARY KEY,
-            district TEXT NOT NULL,
-            department TEXT NOT NULL,
-            category TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'Pending Review',
-            officer_name TEXT NOT NULL DEFAULT '',
-            review_note TEXT NOT NULL DEFAULT '',
-            reviewed_at TEXT NOT NULL DEFAULT '',
-            updated_at TEXT NOT NULL
-        );
-        """
-    )
+    """Create the 5 core SQLite tables if they do not exist."""
+    conn.executescript(_SCHEMA_SQL)
 
 
 def seed_reference_tables(conn: sqlite3.Connection) -> None:
@@ -268,303 +269,150 @@ def seed_reference_tables(conn: sqlite3.Connection) -> None:
         )
 
 
+_FEATURED_DEMO_COMPLAINTS: list[dict[str, str | int | bool]] = [
+    {
+        "id": "NIV-MP-2601", "district": "Bhopal", "department": "Water Supply", "category": "Pipeline & Supply",
+        "title": "Recurring low water pressure in Kolar Road Ward 82",
+        "description": "DEMO DATA: Households across Sector C report low morning supply pressure for 3 consecutive weeks.",
+        "language": "English", "status": "Escalated", "priority": "High", "is_repeat": 1, "repeat_count": 14,
+        "filed_date": "2026-11-30", "citizen_alias": "Resident Welfare K-82 (Demo)",
+    },
+    {
+        "id": "NIV-MP-2602", "district": "Bhopal", "department": "Water Supply", "category": "Pipeline & Supply",
+        "title": "कोलार रोड सेक्टर बी में सुबह पेयजल दबाव अत्यंत कम",
+        "description": "DEMO DATA: पिछले दो सप्ताह से मुख्य वितरण लाइन में लीकेज के कारण पर्याप्त पानी नहीं मिल रहा है।",
+        "language": "Hindi", "status": "Pending", "priority": "High", "is_repeat": 1, "repeat_count": 9,
+        "filed_date": "2026-11-29", "citizen_alias": "अमित वर्मा (Demo)",
+    },
+    {
+        "id": "NIV-MP-2603", "district": "Indore", "department": "Roads & Transport", "category": "Signal Maintenance",
+        "title": "Repeated traffic signal sync fault at Vijay Nagar Square",
+        "description": "DEMO DATA: Peak-hour signal timer drift causing recurring evening congestion across Ring Road.",
+        "language": "English", "status": "Pending", "priority": "High", "is_repeat": 1, "repeat_count": 12,
+        "filed_date": "2026-11-30", "citizen_alias": "Indore Transit Watch (Demo)",
+    },
+    {
+        "id": "NIV-MP-2604", "district": "Indore", "department": "Sanitation & Waste", "category": "Sewer Maintenance",
+        "title": "भंवरकुआं क्षेत्र में सीवर चैंबर बार-बार ओवरफ्लो होने की समस्या",
+        "description": "DEMO DATA: मुख्य जंक्शन पर गाद जमा होने से सप्ताह में तीसरी बार सीवर लाइन जाम हुई।",
+        "language": "Hindi", "status": "Escalated", "priority": "High", "is_repeat": 1, "repeat_count": 10,
+        "filed_date": "2026-11-29", "citizen_alias": "प्रिया जोशी (Demo)",
+    },
+    {
+        "id": "NIV-MP-2605", "district": "Jabalpur", "department": "Electricity & Grid", "category": "Feeder Load",
+        "title": "Evening voltage fluctuation in Garha Feeder Zone 3",
+        "description": "DEMO DATA: Transformer load imbalance between 19:00-22:00 triggering repeated feeder tripping.",
+        "language": "English", "status": "In Progress", "priority": "High", "is_repeat": 1, "repeat_count": 11,
+        "filed_date": "2026-11-29", "citizen_alias": "Garha Colony (Demo)",
+    },
+    {
+        "id": "NIV-MP-2606", "district": "Gwalior", "department": "Water Supply", "category": "Water Quality",
+        "title": "Turbidity spike reported in Morar overhead tank distribution",
+        "description": "DEMO DATA: Repeat water clarity complaints logged across three adjoining wards after maintenance.",
+        "language": "English", "status": "Escalated", "priority": "High", "is_repeat": 1, "repeat_count": 9,
+        "filed_date": "2026-11-28", "citizen_alias": "Morar Civic Group (Demo)",
+    },
+    {
+        "id": "NIV-MP-2607", "district": "Ujjain", "department": "Sanitation & Waste", "category": "Solid Waste Pickup",
+        "title": "फ्रीगंज मार्केट क्षेत्र में रात्रिकालीन कचरा उठाव अनियमित",
+        "description": "DEMO DATA: सप्ताहांत भीड़ के बाद सुबह कचरा डिब्बे ओवरफ्लो हो रहे हैं।",
+        "language": "Hindi", "status": "Pending", "priority": "High", "is_repeat": 1, "repeat_count": 8,
+        "filed_date": "2026-11-28", "citizen_alias": "महेश पाटीदार (Demo)",
+    },
+    {
+        "id": "NIV-MP-2608", "district": "Rewa", "department": "Electricity & Grid", "category": "Transformer Fault",
+        "title": "Frequent 11kV rural feeder tripping in Sirmour Road belt",
+        "description": "DEMO DATA: Insulator breakdown and overload causing recurring evening outages.",
+        "language": "English", "status": "Pending", "priority": "High", "is_repeat": 1, "repeat_count": 10,
+        "filed_date": "2026-11-28", "citizen_alias": "Rewa Farmers Forum (Demo)",
+    },
+    {
+        "id": "NIV-MP-2609", "district": "Satna", "department": "Roads & Transport", "category": "Road Surface Damage",
+        "title": "सतना-मैहर बाईपास जंक्शन पर बार-बार सड़क धंसने की शिकायत",
+        "description": "DEMO DATA: भारी मालवाहक वाहनों और जल निकासी न होने से सड़क पर गड्ढे।",
+        "language": "Hindi", "status": "Escalated", "priority": "High", "is_repeat": 1, "repeat_count": 8,
+        "filed_date": "2026-11-29", "citizen_alias": "ट्रांसपोर्ट यूनियन (Demo)",
+    },
+    {
+        "id": "NIV-MP-2610", "district": "Sagar", "department": "Water Supply", "category": "Handpump & Borewell",
+        "title": "Recurring handpump cylinder failure in Makronia Ward 6",
+        "description": "DEMO DATA: Four repeated repair requests logged in 30 days due to worn riser pipes.",
+        "language": "English", "status": "Resolved", "priority": "Medium", "is_repeat": 1, "repeat_count": 7,
+        "filed_date": "2026-11-25", "citizen_alias": "Makronia Block (Demo)",
+    },
+]
+
+
+def _make_district_demo_record(seq: int, idx: int, dist: dict[str, int | str]) -> dict[str, str | int | bool]:
+    """Build primary bilingual demo grievance record for a district."""
+    statuses = ("Pending", "In Progress", "Resolved", "Escalated")
+    priorities = ("High", "Medium", "Low")
+    dept = MP_DEPARTMENTS[idx % len(MP_DEPARTMENTS)]
+    cats = dept["categories"]
+    cat = cats[idx % len(cats)]  # type: ignore[index]
+    is_hi = idx % 2 == 1
+    is_repeat = 1 if idx % 3 != 2 else 0
+    return {
+        "id": f"NIV-MP-{seq}",
+        "district": str(dist["name"]),
+        "department": str(dept["name"]),
+        "category": str(cat),
+        "title": f"{dist['name_hi']} वार्ड {(idx % 12) + 1} में {cat} से संबंधित डेमो शिकायत" if is_hi else f"{cat} service delivery complaint in {dist['name']} Ward {(idx % 12) + 1}",
+        "description": f"DEMO DATA: {dist['name_hi']} ({dist['name']}) के नागरिकों द्वारा {dept['name']} के अंतर्गत {cat} हेतु काल्पनिक परीक्षण शिकायत।" if is_hi else f"DEMO DATA: Simulated fictional grievance for {dist['name']} under {dept['name']} ({cat}).",
+        "language": "Hindi" if is_hi else "English",
+        "status": statuses[idx % len(statuses)],
+        "priority": priorities[idx % len(priorities)],
+        "is_repeat": is_repeat,
+        "repeat_count": 2 + (idx % 5) if is_repeat else 1,
+        "filed_date": f"2026-11-{18 + (idx % 12):02d}",
+        "citizen_alias": f"नागरिक {dist['name_hi']} (Demo)" if is_hi else f"Citizen #{dist['id']} (Demo)",
+    }
+
+
+def _make_district_resolved_record(seq: int, idx: int, dist: dict[str, int | str]) -> dict[str, str | int | bool]:
+    """Build secondary resolved demo log entry for selected districts."""
+    dept2 = MP_DEPARTMENTS[(idx + 2) % len(MP_DEPARTMENTS)]
+    cat2 = dept2["categories"][0]  # type: ignore[index]
+    return {
+        "id": f"NIV-MP-{seq}",
+        "district": str(dist["name"]),
+        "department": str(dept2["name"]),
+        "category": str(cat2),
+        "title": f"{cat2} follow-up resolution log in {dist['name']}",
+        "description": f"DEMO DATA: Secondary fictional record showing resolved status under {dept2['name']} in {dist['name']}.",
+        "language": "English",
+        "status": "Resolved",
+        "priority": "Low",
+        "is_repeat": 0,
+        "repeat_count": 1,
+        "filed_date": f"2026-11-{12 + (idx % 10):02d}",
+        "citizen_alias": f"Civic Forum {dist['name']} (Demo)",
+    }
+
+
 def _build_demo_complaints() -> list[dict[str, str | int | bool]]:
     """Generate fictional DEMO DATA records covering all 55 Madhya Pradesh districts."""
-    featured = [
-        {
-            "id": "NIV-MP-2601",
-            "district": "Bhopal",
-            "department": "Water Supply",
-            "category": "Pipeline & Supply",
-            "title": "Recurring low water pressure in Kolar Road Ward 82",
-            "description": "DEMO DATA: Households across Sector C report low morning supply pressure for 3 consecutive weeks.",
-            "language": "English",
-            "status": "Escalated",
-            "priority": "High",
-            "is_repeat": 1,
-            "repeat_count": 14,
-            "filed_date": "2026-11-30",
-            "citizen_alias": "Resident Welfare K-82 (Demo)",
-        },
-        {
-            "id": "NIV-MP-2602",
-            "district": "Bhopal",
-            "department": "Water Supply",
-            "category": "Pipeline & Supply",
-            "title": "कोलार रोड सेक्टर बी में सुबह पेयजल दबाव अत्यंत कम",
-            "description": "DEMO DATA: पिछले दो सप्ताह से मुख्य वितरण लाइन में लीकेज के कारण पर्याप्त पानी नहीं मिल रहा है।",
-            "language": "Hindi",
-            "status": "Pending",
-            "priority": "High",
-            "is_repeat": 1,
-            "repeat_count": 9,
-            "filed_date": "2026-11-29",
-            "citizen_alias": "अमित वर्मा (Demo)",
-        },
-        {
-            "id": "NIV-MP-2603",
-            "district": "Indore",
-            "department": "Roads & Transport",
-            "category": "Signal Maintenance",
-            "title": "Repeated traffic signal sync fault at Vijay Nagar Square",
-            "description": "DEMO DATA: Peak-hour signal timer drift causing recurring evening congestion across Ring Road.",
-            "language": "English",
-            "status": "Pending",
-            "priority": "High",
-            "is_repeat": 1,
-            "repeat_count": 12,
-            "filed_date": "2026-11-30",
-            "citizen_alias": "Indore Transit Watch (Demo)",
-        },
-        {
-            "id": "NIV-MP-2604",
-            "district": "Indore",
-            "department": "Sanitation & Waste",
-            "category": "Sewer Maintenance",
-            "title": "भंवरकुआं क्षेत्र में सीवर चैंबर बार-बार ओवरफ्लो होने की समस्या",
-            "description": "DEMO DATA: मुख्य जंक्शन पर गाद जमा होने से सप्ताह में तीसरी बार सीवर लाइन जाम हुई।",
-            "language": "Hindi",
-            "status": "Escalated",
-            "priority": "High",
-            "is_repeat": 1,
-            "repeat_count": 10,
-            "filed_date": "2026-11-29",
-            "citizen_alias": "प्रिया जोशी (Demo)",
-        },
-        {
-            "id": "NIV-MP-2605",
-            "district": "Jabalpur",
-            "department": "Electricity & Grid",
-            "category": "Feeder Load",
-            "title": "Evening voltage fluctuation in Garha Feeder Zone 3",
-            "description": "DEMO DATA: Transformer load imbalance between 19:00-22:00 triggering repeated feeder tripping.",
-            "language": "English",
-            "status": "In Progress",
-            "priority": "High",
-            "is_repeat": 1,
-            "repeat_count": 11,
-            "filed_date": "2026-11-29",
-            "citizen_alias": "Garha Colony (Demo)",
-        },
-        {
-            "id": "NIV-MP-2606",
-            "district": "Gwalior",
-            "department": "Water Supply",
-            "category": "Water Quality",
-            "title": "Turbidity spike reported in Morar overhead tank distribution",
-            "description": "DEMO DATA: Repeat water clarity complaints logged across three adjoining wards after maintenance.",
-            "language": "English",
-            "status": "Escalated",
-            "priority": "High",
-            "is_repeat": 1,
-            "repeat_count": 9,
-            "filed_date": "2026-11-28",
-            "citizen_alias": "Morar Civic Group (Demo)",
-        },
-        {
-            "id": "NIV-MP-2607",
-            "district": "Ujjain",
-            "department": "Sanitation & Waste",
-            "category": "Solid Waste Pickup",
-            "title": "फ्रीगंज मार्केट क्षेत्र में रात्रिकालीन कचरा उठाव अनियमित",
-            "description": "DEMO DATA: सप्ताहांत भीड़ के बाद सुबह कचरा डिब्बे ओवरफ्लो हो रहे हैं।",
-            "language": "Hindi",
-            "status": "Pending",
-            "priority": "High",
-            "is_repeat": 1,
-            "repeat_count": 8,
-            "filed_date": "2026-11-28",
-            "citizen_alias": "महेश पाटीदार (Demo)",
-        },
-        {
-            "id": "NIV-MP-2608",
-            "district": "Rewa",
-            "department": "Electricity & Grid",
-            "category": "Transformer Fault",
-            "title": "Frequent 11kV rural feeder tripping in Sirmour Road belt",
-            "description": "DEMO DATA: Insulator breakdown and overload causing recurring evening outages.",
-            "language": "English",
-            "status": "Pending",
-            "priority": "High",
-            "is_repeat": 1,
-            "repeat_count": 10,
-            "filed_date": "2026-11-28",
-            "citizen_alias": "Rewa Farmers Forum (Demo)",
-        },
-        {
-            "id": "NIV-MP-2609",
-            "district": "Satna",
-            "department": "Roads & Transport",
-            "category": "Road Surface Damage",
-            "title": "सतना-मैहर बाईपास जंक्शन पर बार-बार सड़क धंसने की शिकायत",
-            "description": "DEMO DATA: भारी मालवाहक वाहनों और जल निकासी न होने से सड़क पर गड्ढे।",
-            "language": "Hindi",
-            "status": "Escalated",
-            "priority": "High",
-            "is_repeat": 1,
-            "repeat_count": 8,
-            "filed_date": "2026-11-29",
-            "citizen_alias": "ट्रांसपोर्ट यूनियन (Demo)",
-        },
-        {
-            "id": "NIV-MP-2610",
-            "district": "Sagar",
-            "department": "Water Supply",
-            "category": "Handpump & Borewell",
-            "title": "Recurring handpump cylinder failure in Makronia Ward 6",
-            "description": "DEMO DATA: Four repeated repair requests logged in 30 days due to worn riser pipes.",
-            "language": "English",
-            "status": "Resolved",
-            "priority": "Medium",
-            "is_repeat": 1,
-            "repeat_count": 7,
-            "filed_date": "2026-11-25",
-            "citizen_alias": "Makronia Block (Demo)",
-        },
-    ]
-
-    covered = {item["district"] for item in featured}
-    statuses = ["Pending", "In Progress", "Resolved", "Escalated"]
-    priorities = ["High", "Medium", "Low"]
+    records = [dict(item) for item in _FEATURED_DEMO_COMPLAINTS]
+    covered = {str(item["district"]) for item in records}
     seq = 2611
 
     for idx, dist in enumerate(MP_DISTRICTS):
-        if dist["name"] in covered:
+        if str(dist["name"]) in covered:
             continue
-        dept = MP_DEPARTMENTS[idx % len(MP_DEPARTMENTS)]
-        cats = dept["categories"]
-        cat = cats[idx % len(cats)]
-        is_hi = idx % 2 == 1
-        is_repeat = 1 if idx % 3 != 2 else 0
-        day = f"{18 + (idx % 12):02d}"
-
-        featured.append(
-            {
-                "id": f"NIV-MP-{seq}",
-                "district": dist["name"],
-                "department": dept["name"],
-                "category": cat,
-                "title": (
-                    f"{dist['name_hi']} वार्ड {(idx % 12) + 1} में {cat} से संबंधित डेमो शिकायत"
-                    if is_hi
-                    else f"{cat} service delivery complaint in {dist['name']} Ward {(idx % 12) + 1}"
-                ),
-                "description": (
-                    f"DEMO DATA: {dist['name_hi']} ({dist['name']}) के नागरिकों द्वारा {dept['name']} के अंतर्गत {cat} हेतु काल्पनिक परीक्षण शिकायत।"
-                    if is_hi
-                    else f"DEMO DATA: Simulated fictional grievance for {dist['name']} under {dept['name']} ({cat})."
-                ),
-                "language": "Hindi" if is_hi else "English",
-                "status": statuses[idx % len(statuses)],
-                "priority": priorities[idx % len(priorities)],
-                "is_repeat": is_repeat,
-                "repeat_count": 2 + (idx % 5) if is_repeat else 1,
-                "filed_date": f"2026-11-{day}",
-                "citizen_alias": f"नागरिक {dist['name_hi']} (Demo)" if is_hi else f"Citizen #{dist['id']} (Demo)",
-            }
-        )
+        records.append(_make_district_demo_record(seq, idx, dist))
         seq += 1
-
         if idx % 2 == 0:
-            dept2 = MP_DEPARTMENTS[(idx + 2) % len(MP_DEPARTMENTS)]
-            cat2 = dept2["categories"][0]
-            featured.append(
-                {
-                    "id": f"NIV-MP-{seq}",
-                    "district": dist["name"],
-                    "department": dept2["name"],
-                    "category": cat2,
-                    "title": f"{cat2} follow-up resolution log in {dist['name']}",
-                    "description": f"DEMO DATA: Secondary fictional record showing resolved status under {dept2['name']} in {dist['name']}.",
-                    "language": "English",
-                    "status": "Resolved",
-                    "priority": "Low",
-                    "is_repeat": 0,
-                    "repeat_count": 1,
-                    "filed_date": f"2026-11-{12 + (idx % 10):02d}",
-                    "citizen_alias": f"Civic Forum {dist['name']} (Demo)",
-                }
-            )
+            records.append(_make_district_resolved_record(seq, idx, dist))
             seq += 1
+    return records
 
-    return featured
 
-
-def seed_demo_complaints(conn: sqlite3.Connection, force_reset: bool = False) -> None:
-    """Populate fictional DEMO DATA complaints and sample officer actions if empty or reset."""
-    if force_reset:
-        conn.execute("DELETE FROM preventive_actions;")
-        conn.execute("DELETE FROM officer_actions;")
-        conn.execute("DELETE FROM complaints;")
-    else:
-        existing = conn.execute("SELECT COUNT(*) AS cnt FROM complaints;").fetchone()["cnt"]
-        if existing > 0:
-            return
-
-    dist_ids = {
-        row["name"]: row["id"]
-        for row in conn.execute("SELECT id, name FROM districts;").fetchall()
-    }
-    dept_ids = {
-        row["name"]: row["id"]
-        for row in conn.execute("SELECT id, name FROM departments;").fetchall()
-    }
-
-    now = utc_now_iso()
-    for item in _build_demo_complaints():
-        conn.execute(
-            """
-            INSERT INTO complaints (
-                id, state, district_id, department_id, category, title, description,
-                language, status, priority, is_repeat, repeat_count, filed_date,
-                citizen_alias, masked_contact, created_at, updated_at
-            ) VALUES (?, 'Madhya Pradesh', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?);
-            """,
-            (
-                item["id"],
-                dist_ids[item["district"]],
-                dept_ids[item["department"]],
-                item["category"],
-                item["title"],
-                item["description"],
-                item["language"],
-                item["status"],
-                item["priority"],
-                item["is_repeat"],
-                item["repeat_count"],
-                item["filed_date"],
-                item["citizen_alias"],
-                now,
-                now,
-            ),
-        )
-
-    # Seed sample officer actions for audit visibility
+def _seed_sample_officer_actions(conn: sqlite3.Connection, now: str) -> None:
+    """Insert initial audit action records for featured demo tickets."""
     sample_actions = [
-        (
-            "NIV-MP-2601",
-            "Escalation Flagged",
-            "Pending",
-            "Escalated",
-            "Flagged for zonal valve pressure inspection in Kolar Road (DEMO).",
-            "District Nodal Officer — Bhopal (Demo)",
-        ),
-        (
-            "NIV-MP-2605",
-            "Field Inspection Assigned",
-            "Pending",
-            "In Progress",
-            "Transformer phase balancing team dispatched to Garha Zone 3 (DEMO).",
-            "Electrical Safety Officer — Jabalpur (Demo)",
-        ),
-        (
-            "NIV-MP-2610",
-            "Ticket Resolved",
-            "In Progress",
-            "Resolved",
-            "Riser pipe & cylinder assembly replaced in Makronia Ward 6 (DEMO).",
-            "PHE Block Engineer — Sagar (Demo)",
-        ),
+        ("NIV-MP-2601", "Escalation Flagged", "Pending", "Escalated", "Flagged for zonal valve pressure inspection in Kolar Road (DEMO).", "District Nodal Officer — Bhopal (Demo)"),
+        ("NIV-MP-2605", "Field Inspection Assigned", "Pending", "In Progress", "Transformer phase balancing team dispatched to Garha Zone 3 (DEMO).", "Electrical Safety Officer — Jabalpur (Demo)"),
+        ("NIV-MP-2610", "Ticket Resolved", "In Progress", "Resolved", "Riser pipe & cylinder assembly replaced in Makronia Ward 6 (DEMO).", "PHE Block Engineer — Sagar (Demo)"),
     ]
     for cid, act_type, prev_s, new_s, note, role in sample_actions:
         conn.execute(
@@ -575,6 +423,37 @@ def seed_demo_complaints(conn: sqlite3.Connection, force_reset: bool = False) ->
             """,
             (cid, act_type, prev_s, new_s, note, role, now),
         )
+
+
+def seed_demo_complaints(conn: sqlite3.Connection, force_reset: bool = False) -> None:
+    """Populate fictional DEMO DATA complaints and sample officer actions if empty or reset."""
+    if force_reset:
+        conn.execute("DELETE FROM preventive_actions;")
+        conn.execute("DELETE FROM officer_actions;")
+        conn.execute("DELETE FROM complaints;")
+    elif conn.execute("SELECT COUNT(*) AS cnt FROM complaints;").fetchone()["cnt"] > 0:
+        return
+
+    dist_ids = {row["name"]: row["id"] for row in conn.execute("SELECT id, name FROM districts;").fetchall()}
+    dept_ids = {row["name"]: row["id"] for row in conn.execute("SELECT id, name FROM departments;").fetchall()}
+    now = utc_now_iso()
+
+    for item in _build_demo_complaints():
+        conn.execute(
+            """
+            INSERT INTO complaints (
+                id, state, district_id, department_id, category, title, description,
+                language, status, priority, is_repeat, repeat_count, filed_date,
+                citizen_alias, masked_contact, created_at, updated_at
+            ) VALUES (?, 'Madhya Pradesh', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?);
+            """,
+            (
+                item["id"], dist_ids[item["district"]], dept_ids[item["department"]], item["category"],
+                item["title"], item["description"], item["language"], item["status"], item["priority"],
+                item["is_repeat"], item["repeat_count"], item["filed_date"], item["citizen_alias"], now, now,
+            ),
+        )
+    _seed_sample_officer_actions(conn, now)
 
 
 def init_db(db_path: Path | str = DB_PATH, force_reset: bool = False) -> None:

@@ -18,7 +18,6 @@ Note: All analytics operate on fictional DEMO DATA and require verification
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Any
 
 NEUTRAL_HYPOTHESIS_LIBRARY: dict[str, dict[str, str]] = {
     "Water Supply": {
@@ -116,6 +115,19 @@ def _compute_priority(total_reports: int, unresolved_count: int, repeat_threads:
     )
 
 
+def _extract_supporting_evidence(items: list[dict[str, object]]) -> list[dict[str, object]]:
+    """Return top recurring complaint evidence references sorted by repeat count."""
+    ranked = sorted(items, key=lambda x: int(x.get("repeat_count", 1)), reverse=True)[:4]  # type: ignore[arg-type]
+    return [
+        {
+            "id": c["id"], "title": c["title"], "district": c["district"],
+            "status": c["status"], "filed_date": c["filed_date"],
+            "repeat_count": int(c.get("repeat_count", 1)),  # type: ignore[arg-type]
+        }
+        for c in ranked
+    ]
+
+
 def _build_complaint_clusters(
     scoped: list[dict[str, object]],
     saved_map: dict[str, dict[str, str]],
@@ -138,15 +150,6 @@ def _build_complaint_clusters(
         priority, priority_explanation = _compute_priority(cumulative_reports, len(unresolved), len(repeat_items))
         saved = saved_map.get(action_id, {})
 
-        evidence = [
-            {
-                "id": c["id"], "title": c["title"], "district": c["district"],
-                "status": c["status"], "filed_date": c["filed_date"],
-                "repeat_count": int(c.get("repeat_count", 1)),  # type: ignore[arg-type]
-            }
-            for c in sorted(items, key=lambda x: int(x.get("repeat_count", 1)), reverse=True)[:4]  # type: ignore[arg-type]
-        ]
-
         clusters.append(
             {
                 "action_id": action_id, "district": dist_name, "department": dept_name, "category": cat_name,
@@ -155,12 +158,11 @@ def _build_complaint_clusters(
                 "cumulative_reports": cumulative_reports, "unresolved_count": len(unresolved),
                 "hypothesis": kb["hypothesis"], "verification_required": True,
                 "disclaimer": "Possible hypothesis only — human officer verification required.",
-                "supporting_evidence": evidence, "recommended_action": kb["action"],
+                "supporting_evidence": _extract_supporting_evidence(items), "recommended_action": kb["action"],
                 "priority": priority, "priority_explanation": priority_explanation,
                 "action_status": saved.get("status", "Pending Review"),
                 "officer_name": saved.get("officer_name", ""),
-                "review_note": saved.get("review_note", ""),
-                "reviewed_at": saved.get("reviewed_at", ""),
+                "review_note": saved.get("review_note", ""), "reviewed_at": saved.get("reviewed_at", ""),
             }
         )
 

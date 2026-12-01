@@ -884,18 +884,7 @@
     dom.all55DistrictsTableBody.addEventListener("click", pickMatrix);
   }
 
-  function bindChartAndRootCauseEvents() {
-    dom.kpiCards.forEach((card) => card.addEventListener("click", () => {
-      const mode = card.dataset.kpiFilter;
-      state.filters.kpiMode = mode === "all" || state.filters.kpiMode === mode ? "all" : mode;
-      state.filters.status = state.filters.kpiMode === "Resolved" ? "Resolved" : state.filters.kpiMode === "Pending" ? "open" : "all";
-      state.filters.repeatOnly = state.filters.kpiMode === "repeat";
-      dom.filterStatus.value = state.filters.status;
-      dom.filterRepeatBtn.classList.toggle("active", state.filters.repeatOnly);
-      dom.filterRepeatBtn.setAttribute("aria-pressed", String(state.filters.repeatOnly));
-      renderDashboard();
-    }));
-
+  function bindDeptChartEvents() {
     dom.deptChartCanvas.addEventListener("mousemove", (e) => {
       const rect = dom.deptChartCanvas.getBoundingClientRect();
       const x = e.clientX - rect.left; const y = e.clientY - rect.top;
@@ -915,7 +904,9 @@
       const hit = state.deptHitboxes.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
       if (hit) { state.filters.department = state.filters.department === hit.item.dept ? "all" : hit.item.dept; updateScopedDepartmentAndCategorySelects(); renderDashboard(); }
     });
+  }
 
+  function bindDistrictChartEvents() {
     dom.districtChartCanvas.addEventListener("mousemove", (e) => {
       const rect = dom.districtChartCanvas.getBoundingClientRect();
       const x = e.clientX - rect.left; const y = e.clientY - rect.top;
@@ -936,6 +927,22 @@
       if (hit.item.kind === "district") selectFilterDistrict(hit.item.key);
       else if (hit.item.kind === "category") { state.filters.category = state.filters.category === hit.item.key ? "all" : hit.item.key; dom.filterCategory.value = state.filters.category; renderDashboard(); }
     });
+  }
+
+  function bindChartAndRootCauseEvents() {
+    dom.kpiCards.forEach((card) => card.addEventListener("click", () => {
+      const mode = card.dataset.kpiFilter;
+      state.filters.kpiMode = mode === "all" || state.filters.kpiMode === mode ? "all" : mode;
+      state.filters.status = state.filters.kpiMode === "Resolved" ? "Resolved" : state.filters.kpiMode === "Pending" ? "open" : "all";
+      state.filters.repeatOnly = state.filters.kpiMode === "repeat";
+      dom.filterStatus.value = state.filters.status;
+      dom.filterRepeatBtn.classList.toggle("active", state.filters.repeatOnly);
+      dom.filterRepeatBtn.setAttribute("aria-pressed", String(state.filters.repeatOnly));
+      renderDashboard();
+    }));
+
+    bindDeptChartEvents();
+    bindDistrictChartEvents();
 
     dom.top10RecurringGrid.addEventListener("click", (e) => {
       const distBtn = e.target.closest("[data-district-pick]");
@@ -1011,7 +1018,7 @@
     }, 4000);
   }
 
-  function bindTableModalAndGlobalEvents() {
+  function bindTableAndModalEvents() {
     dom.complaintsTableBody.addEventListener("click", (e) => {
       const inspectBtn = e.target.closest("[data-inspect-id]");
       if (inspectBtn) { openComplaintDetail(inspectBtn.dataset.inspectId); return; }
@@ -1024,7 +1031,9 @@
     dom.quickStatusButtons.forEach((btn) => btn.addEventListener("click", () => { if (state.selectedComplaintId) updateComplaintStatus(state.selectedComplaintId, btn.dataset.quickStatus, true); }));
     dom.saveDetailStatusBtn.addEventListener("click", () => { if (state.selectedComplaintId) updateComplaintStatus(state.selectedComplaintId, dom.detailStatusSelect.value, true); });
     dom.deleteDetailComplaintBtn?.addEventListener("click", () => { if (state.selectedComplaintId) armOrRunDelete(dom.deleteDetailComplaintBtn, "Delete Ticket", () => deleteComplaint(state.selectedComplaintId, true)); });
+  }
 
+  function bindNotificationEvents() {
     dom.markAllReadBtn.addEventListener("click", () => { state.notifications.forEach((n) => { n.read = true; }); Complaints.renderNotifications(dom, state, escapeHtml); showToast("All notifications marked as read."); });
     dom.notifFilterChips.forEach((chip) => chip.addEventListener("click", () => { state.notifFilter = chip.dataset.notifFilter; dom.notifFilterChips.forEach((c) => c.classList.toggle("active", c === chip)); Complaints.renderNotifications(dom, state, escapeHtml); }));
     dom.notificationsList.addEventListener("click", (e) => {
@@ -1043,6 +1052,11 @@
         renderDashboard();
       }
     });
+  }
+
+  function bindTableModalAndGlobalEvents() {
+    bindTableAndModalEvents();
+    bindNotificationEvents();
 
     dom.exportCsvBtn.addEventListener("click", () => Utils.exportComplaintsCsv(getFilteredComplaints(), formatDistrictLabel, showToast));
     document.addEventListener("keydown", (e) => {

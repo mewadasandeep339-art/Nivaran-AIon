@@ -142,48 +142,43 @@
     "demo", "data", "में", "के", "का", "की", "से", "को", "पर", "है", "हैं", "और", "यह", "समस्या", "शिकायत"
   ]);
 
-  function analyzeComplaintLocally(text, complaints, district = null, excludeId = null) {
-    const cleaned = String(text || "").trim();
-    const hasHi = /[\u0900-\u097F]/.test(cleaned);
-    const hasEn = /[A-Za-z]/.test(cleaned);
-    const detectedLang = hasHi && hasEn ? "Hindi + English (Mixed)" : hasHi ? "Hindi" : "English";
-
-    const tokens = (cleaned.toLowerCase().match(/[\u0900-\u097F]+|[a-z0-9]+/g) || []).filter(
+  function extractTokens(text) {
+    return (String(text || "").toLowerCase().match(/[\u0900-\u097F]+|[a-z0-9]+/g) || []).filter(
       (t) => t.length >= 2 && !STOPWORDS.has(t)
     );
-    const tokenSet = new Set(tokens);
-    const keywords = Array.from(tokenSet).slice(0, 6);
+  }
 
+  function scoreDepartmentCandidates(cleanedLower, tokenSet) {
     const candidates = Object.entries(LOCAL_AI_PROFILES).map(([dept, prof]) => {
-      const matched = prof.terms.filter((t) => tokenSet.has(t) || cleaned.toLowerCase().includes(t));
+      const matched = prof.terms.filter((t) => tokenSet.has(t) || cleanedLower.includes(t));
       const conf = Number(Math.min(0.92, matched.length * 0.24).toFixed(2));
       return { department: dept, confidence: conf, matched_terms: matched.slice(0, 5) };
     });
     candidates.sort((a, b) => b.confidence - a.confidence);
-    const top = candidates[0];
-    const second = candidates[1] || { confidence: 0 };
+    return candidates;
+  }
 
-    const catMap = LOCAL_AI_PROFILES[top.department].categories;
+  function selectBestCategory(department, cleanedLower, tokenSet) {
+    const catMap = LOCAL_AI_PROFILES[department].categories;
     let bestCat = Object.keys(catMap)[0];
     let bestCatHits = [];
     Object.entries(catMap).forEach(([cat, terms]) => {
-      const hits = terms.filter((t) => tokenSet.has(t) || cleaned.toLowerCase().includes(t));
+      const hits = terms.filter((t) => tokenSet.has(t) || cleanedLower.includes(t));
       if (hits.length > bestCatHits.length) {
         bestCatHits = hits;
         bestCat = cat;
       }
     });
+    return { bestCat, bestCatHits };
+  }
 
-    const similar = complaints
+  function findSimilarComplaints(complaints, keywords, tokenSetSize, district, excludeId) {
+    return complaints
       .filter((c) => !(excludeId && c.id === excludeId))
       .map((c) => {
-        const docTokens = new Set(
-          (`${c.title} ${c.description}`.toLowerCase().match(/[\u0900-\u097F]+|[a-z0-9]+/g) || []).filter(
-            (t) => t.length >= 2 && !STOPWORDS.has(t)
-          )
-        );
+        const docTokens = new Set(extractTokens(`${c.title} ${c.description}`));
         const overlap = keywords.filter((k) => docTokens.has(k));
-        const denom = Math.sqrt((tokenSet.size || 1) * (docTokens.size || 1));
+        const denom = Math.sqrt((tokenSetSize || 1) * (docTokens.size || 1));
         const score = Number(Math.min(1, overlap.length / denom).toFixed(3));
         return {
           id: c.id,
@@ -200,6 +195,35 @@
       .filter((s) => s.similarity_score >= 0.14 || s.overlapping_keywords.length >= 2)
       .sort((a, b) => b.similarity_score - a.similarity_score)
       .slice(0, 3);
+  }
+
+  function buildExplainabilityNotes(top, bestCat, bestCatHits, similar) {
+    return [
+      top.matched_terms.length > 0
+        ? `Matched domain keywords for ${top.department}: ${top.matched_terms.join(", ")}.`
+        : "No strong domain keywords matched; low-confidence fallback guess.",
+      bestCatHits.length > 0
+        ? `Category '${bestCat}' matched terms: ${bestCatHits.join(", ")}.`
+        : `Defaulted to primary category '${bestCat}'.`,
+      similar.length > 0
+        ? `Found ${similar.length} similar demo complaint(s) (top score: ${Math.round(similar[0].similarity_score * 100)}%).`
+        : "No closely matching complaints exceeded the similarity threshold."
+    ];
+  }
+
+  function analyzeComplaintLocally(text, complaints, district = null, excludeId = null) {
+    const cleaned = String(text || "").trim();
+    const hasHi = /[\u0900-\u097F]/.test(cleaned);
+    const hasEn = /[A-Za-z]/.test(cleaned);
+    const detectedLang = hasHi && hasEn ? "Hindi + English (Mixed)" : hasHi ? "Hindi" : "English";
+
+    const tokenSet = new Set(extractTokens(cleaned));
+    const keywords = Array.from(tokenSet).slice(0, 6);
+    const candidates = scoreDepartmentCandidates(cleaned.toLowerCase(), tokenSet);
+    const top = candidates[0];
+    const second = candidates[1] || { confidence: 0 };
+    const { bestCat, bestCatHits } = selectBestCategory(top.department, cleaned.toLowerCase(), tokenSet);
+    const similar = findSimilarComplaints(complaints, keywords, tokenSet.size, district, excludeId);
 
     const lowConf =
       top.confidence < 0.55 || (top.confidence - second.confidence < 0.08 && second.confidence > 0.2);
@@ -207,26 +231,13 @@
     const shortLead = leadSentence.length > 105 ? `${leadSentence.slice(0, 102)}...` : leadSentence;
 
     return {
-      detected_language: detectedLang,
-      suggested_department: top.department,
-      department_confidence: top.confidence,
+      detected_language: detectedLang, suggested_department: top.department, department_confidence: top.confidence,
       suggested_category: bestCat,
       category_confidence: Number(Math.min(0.9, Math.max(0.32, top.confidence * 0.85)).toFixed(2)),
       keywords,
       summary: `[${top.department} · ${bestCat}${district && district !== "all" ? ` in ${district}` : ""}] ${shortLead}`,
-      similar_complaints: similar,
-      department_candidates: candidates.slice(0, 3),
-      explainability: [
-        top.matched_terms.length > 0
-          ? `Matched domain keywords for ${top.department}: ${top.matched_terms.join(", ")}.`
-          : "No strong domain keywords matched; low-confidence fallback guess.",
-        bestCatHits.length > 0
-          ? `Category '${bestCat}' matched terms: ${bestCatHits.join(", ")}.`
-          : `Defaulted to primary category '${bestCat}'.`,
-        similar.length > 0
-          ? `Found ${similar.length} similar demo complaint(s) (top score: ${Math.round(similar[0].similarity_score * 100)}%).`
-          : "No closely matching complaints exceeded the similarity threshold."
-      ],
+      similar_complaints: similar, department_candidates: candidates.slice(0, 3),
+      explainability: buildExplainabilityNotes(top, bestCat, bestCatHits, similar),
       needs_human_review: lowConf,
       review_reason: lowConf
         ? "Low confidence or ambiguous domain match — human officer review recommended."
@@ -265,81 +276,63 @@
     };
   }
 
-  function computeLocalRootCauseAnalytics(scoped, activeDistrict, preventiveActions, formatDistrictFn) {
-    const isAllMP = activeDistrict === "all";
-    const clusterBuckets = new Map();
+  function createClusterRecord(bucket, scopedCount, preventiveActions, formatDistrictFn) {
+    const items = bucket.items;
+    const repeatItems = items.filter((c) => c.isRepeat);
+    if (repeatItems.length === 0 && items.length < 2 && scopedCount > 4) return null;
 
+    const cumulativeReports = items.reduce((sum, c) => sum + Number(c.repeatCount || 1), 0);
+    const unresolved = items.filter((c) => c.status !== "Resolved");
+    const actionId = `PA::${bucket.district}::${bucket.department}::${bucket.category}`.replace(/\s+/g, "_");
+    const kb = NEUTRAL_HYPOTHESIS_MAP[bucket.department] || NEUTRAL_HYPOTHESIS_MAP["Public Works"];
+    const prio = computePriorityWithExplanation(cumulativeReports, unresolved.length, repeatItems.length);
+    const saved = preventiveActions[actionId] || {};
+    const evidence = items
+      .slice()
+      .sort((a, b) => Number(b.repeatCount || 1) - Number(a.repeatCount || 1))
+      .slice(0, 4)
+      .map((c) => ({
+        id: c.id, title: c.title, district: c.district,
+        status: c.status, filed_date: c.filedDate, repeat_count: Number(c.repeatCount || 1)
+      }));
+
+    return {
+      action_id: actionId, district: bucket.district, department: bucket.department, category: bucket.category,
+      cluster_title: `${bucket.category} Cluster — ${formatDistrictFn(bucket.district, "en")}`,
+      complaint_count: items.length, repeat_threads: repeatItems.length, cumulative_reports: cumulativeReports,
+      unresolved_count: unresolved.length, hypothesis: kb.hypothesis, verification_required: true,
+      disclaimer: "Possible hypothesis only — human officer verification required.",
+      supporting_evidence: evidence, recommended_action: kb.action, priority: prio.priority,
+      priority_explanation: prio.explanation, action_status: saved.status || "Pending Review",
+      officer_name: saved.officer_name || "", review_note: saved.review_note || "", reviewed_at: saved.reviewed_at || ""
+    };
+  }
+
+  function buildLocalClusterList(scoped, preventiveActions, formatDistrictFn) {
+    const clusterBuckets = new Map();
     scoped.forEach((item) => {
       const key = `${item.district}|||${item.department}|||${item.category}`;
       if (!clusterBuckets.has(key)) {
-        clusterBuckets.set(key, {
-          district: item.district,
-          department: item.department,
-          category: item.category,
-          items: []
-        });
+        clusterBuckets.set(key, { district: item.district, department: item.department, category: item.category, items: [] });
       }
       clusterBuckets.get(key).items.push(item);
     });
 
     const clusters = [];
     clusterBuckets.forEach((bucket) => {
-      const items = bucket.items;
-      const repeatItems = items.filter((c) => c.isRepeat);
-      if (repeatItems.length === 0 && items.length < 2 && scoped.length > 4) return;
-
-      const cumulativeReports = items.reduce((sum, c) => sum + Number(c.repeatCount || 1), 0);
-      const unresolved = items.filter((c) => c.status !== "Resolved");
-      const actionId = `PA::${bucket.district}::${bucket.department}::${bucket.category}`.replace(/\s+/g, "_");
-      const kb = NEUTRAL_HYPOTHESIS_MAP[bucket.department] || NEUTRAL_HYPOTHESIS_MAP["Public Works"];
-      const prio = computePriorityWithExplanation(cumulativeReports, unresolved.length, repeatItems.length);
-      const saved = preventiveActions[actionId] || {};
-
-      const evidence = items
-        .slice()
-        .sort((a, b) => Number(b.repeatCount || 1) - Number(a.repeatCount || 1))
-        .slice(0, 4)
-        .map((c) => ({
-          id: c.id,
-          title: c.title,
-          district: c.district,
-          status: c.status,
-          filed_date: c.filedDate,
-          repeat_count: Number(c.repeatCount || 1)
-        }));
-
-      clusters.push({
-        action_id: actionId,
-        district: bucket.district,
-        department: bucket.department,
-        category: bucket.category,
-        cluster_title: `${bucket.category} Cluster — ${formatDistrictFn(bucket.district, "en")}`,
-        complaint_count: items.length,
-        repeat_threads: repeatItems.length,
-        cumulative_reports: cumulativeReports,
-        unresolved_count: unresolved.length,
-        hypothesis: kb.hypothesis,
-        verification_required: true,
-        disclaimer: "Possible hypothesis only — human officer verification required.",
-        supporting_evidence: evidence,
-        recommended_action: kb.action,
-        priority: prio.priority,
-        priority_explanation: prio.explanation,
-        action_status: saved.status || "Pending Review",
-        officer_name: saved.officer_name || "",
-        review_note: saved.review_note || "",
-        reviewed_at: saved.reviewed_at || ""
-      });
+      const record = createClusterRecord(bucket, scoped.length, preventiveActions, formatDistrictFn);
+      if (record) clusters.push(record);
     });
-
     clusters.sort(
       (a, b) =>
         b.cumulative_reports - a.cumulative_reports ||
         b.unresolved_count - a.unresolved_count ||
         b.complaint_count - a.complaint_count
     );
-    const topClusters = clusters.slice(0, 12);
+    return clusters.slice(0, 12);
+  }
 
+  function buildAffectedDepartments(scoped) {
     const deptRollup = new Map();
     scoped.forEach((c) => {
       if (!deptRollup.has(c.department)) {
@@ -350,14 +343,15 @@
       if (c.isRepeat) d.repeat += 1;
       d.services[c.category] = (d.services[c.category] || 0) + 1;
     });
-
-    const affectedDepartments = Array.from(deptRollup.entries())
+    return Array.from(deptRollup.entries())
       .map(([dept, stats]) => {
         const topService = Object.entries(stats.services).sort((a, b) => b[1] - a[1])[0]?.[0] || "—";
         return { department: dept, total: stats.total, repeat: stats.repeat, top_service: topService };
       })
       .sort((a, b) => b.repeat - a.repeat || b.total - a.total);
+  }
 
+  function buildTrendAndIntervention(scoped, topClusters) {
     const buckets = [
       ["Nov 12–17", "2026-11-12", "2026-11-17"],
       ["Nov 18–22", "2026-11-18", "2026-11-22"],
@@ -373,28 +367,25 @@
         resolved: win.filter((c) => c.status === "Resolved").length
       };
     });
-
     const baseline = topClusters.reduce((s, cl) => s + cl.cumulative_reports, 0) || 10;
     const acceptedOrActive = topClusters.filter((cl) =>
       ["Accepted", "In Implementation", "Completed"].includes(cl.action_status)
     ).length;
     const completedCount = topClusters.filter((cl) => cl.action_status === "Completed").length;
     const reduction = Math.min(0.45, acceptedOrActive * 0.06 + completedCount * 0.08);
-
     const interventionTrend = [
       { stage: "Pre-Intervention", before_count: baseline, after_count: baseline },
-      {
-        stage: "Early Action (+15d)",
-        before_count: baseline,
-        after_count: Math.max(1, Math.round(baseline * (1 - reduction * 0.55)))
-      },
-      {
-        stage: "Post-Intervention (+30d)",
-        before_count: baseline,
-        after_count: Math.max(1, Math.round(baseline * (1 - reduction)))
-      }
+      { stage: "Early Action (+15d)", before_count: baseline, after_count: Math.max(1, Math.round(baseline * (1 - reduction * 0.55))) },
+      { stage: "Post-Intervention (+30d)", before_count: baseline, after_count: Math.max(1, Math.round(baseline * (1 - reduction))) }
     ];
+    return { trendSeries, interventionTrend };
+  }
 
+  function computeLocalRootCauseAnalytics(scoped, activeDistrict, preventiveActions, formatDistrictFn) {
+    const isAllMP = activeDistrict === "all";
+    const topClusters = buildLocalClusterList(scoped, preventiveActions, formatDistrictFn);
+    const affectedDepartments = buildAffectedDepartments(scoped);
+    const { trendSeries, interventionTrend } = buildTrendAndIntervention(scoped, topClusters);
     const statuses = ["Pending Review", "Accepted", "In Implementation", "Completed", "Rejected"];
     const actionStatusCounts = {};
     statuses.forEach((st) => {

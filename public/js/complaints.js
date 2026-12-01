@@ -262,25 +262,12 @@
     dom.regSuccessHeading.textContent = isHi ? "शिकायत सफलतापूर्वक दर्ज — यूनिक आईडी:" : "Grievance Registered Successfully — Unique ID:";
   }
 
-  function validateRegistrationForm(opts) {
-    const { dom, mpState, districtMap, departments, setFieldError, clearErrors, getTodayIsoDate, maskMobileNumber } = opts;
-    clearErrors();
-    let firstInvalid = null;
-    const markInvalid = (el) => {
-      if (!firstInvalid) firstInvalid = el;
-    };
-
+  function validateRegistrationDropdowns(ctx) {
+    const { dom, mpState, districtMap, departments, setFieldError, markInvalid } = ctx;
     const stateVal = dom.regState.value;
     const districtVal = dom.regDistrictValue.value;
     const department = dom.regDepartment.value;
     const category = dom.regCategory.value;
-    const citizenName = dom.regCitizenName.value.trim();
-    const rawMobile = dom.regMobileNumber.value.trim();
-    const mobileDigits = rawMobile.replace(/\D/g, "");
-    const dateVal = dom.regDate.value;
-    const description = dom.regDescription.value.trim();
-    const langInput = dom.regForm.querySelector('input[name="regLanguage"]:checked');
-    const language = langInput ? langInput.value : "";
 
     if (stateVal !== mpState.name) {
       setFieldError(dom.regState, "errRegState", "Please select Madhya Pradesh.");
@@ -298,6 +285,19 @@
       setFieldError(dom.regCategory, "errRegCategory", "Please choose a complaint category.");
       markInvalid(dom.regCategory);
     }
+    return { stateVal, districtVal, department, category };
+  }
+
+  function validateRegistrationDetails(ctx) {
+    const { dom, setFieldError, getTodayIsoDate, markInvalid } = ctx;
+    const citizenName = dom.regCitizenName.value.trim();
+    const rawMobile = dom.regMobileNumber.value.trim();
+    const mobileDigits = rawMobile.replace(/\D/g, "");
+    const dateVal = dom.regDate.value;
+    const description = dom.regDescription.value.trim();
+    const langInput = dom.regForm.querySelector('input[name="regLanguage"]:checked');
+    const language = langInput ? langInput.value : "";
+
     if (citizenName && citizenName.length < 2) {
       setFieldError(dom.regCitizenName, "errRegCitizenName", "Enter at least 2 characters or leave blank.");
       markInvalid(dom.regCitizenName);
@@ -323,21 +323,31 @@
       setFieldError(dom.regDescription, "errRegDescription", "Please enter at least 12 characters (Hindi or English).");
       markInvalid(dom.regDescription);
     }
+    return { citizenName, mobileDigits, dateVal, description, language };
+  }
+
+  function validateRegistrationForm(opts) {
+    const { dom, clearErrors, maskMobileNumber } = opts;
+    clearErrors();
+    let firstInvalid = null;
+    const markInvalid = (el) => {
+      if (!firstInvalid) firstInvalid = el;
+    };
+    const ctx = { ...opts, markInvalid };
+    const selections = validateRegistrationDropdowns(ctx);
+    const details = validateRegistrationDetails(ctx);
 
     if (firstInvalid) {
       firstInvalid.focus();
       return null;
     }
     return {
-      stateVal,
-      districtVal,
-      department,
-      category,
-      citizenName,
-      maskedContact: maskMobileNumber(mobileDigits),
-      dateVal,
-      language,
-      description,
+      ...selections,
+      citizenName: details.citizenName,
+      maskedContact: maskMobileNumber(details.mobileDigits),
+      dateVal: details.dateVal,
+      language: details.language,
+      description: details.description,
       priority: dom.regPriority.value || "Medium",
       isRepeat: dom.regIsRepeat.checked
     };

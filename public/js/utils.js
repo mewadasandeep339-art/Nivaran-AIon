@@ -81,50 +81,26 @@
     return candidate;
   }
 
-  function exportComplaintsCsv(rows, formatDistrictFn, showToastFn) {
-    const headers = [
-      "Complaint ID",
-      "State",
-      "District (MP)",
-      "Department",
-      "Category",
-      "Citizen Name / Alias",
-      "Contact (Masked)",
-      "Language",
-      "Status",
-      "Priority",
-      "Repeat Flag",
-      "Repeat Count",
-      "Filed Date",
-      "Description (DEMO DATA)"
-    ];
+  const CSV_HEADERS = [
+    "Complaint ID", "State", "District (MP)", "Department", "Category",
+    "Citizen Name / Alias", "Contact (Masked)", "Language", "Status",
+    "Priority", "Repeat Flag", "Repeat Count", "Filed Date", "Description (DEMO DATA)"
+  ];
 
-    const lines = [headers.map(csvEscape).join(",")];
-
+  function buildCsvContent(rows, formatDistrictFn) {
+    const lines = [CSV_HEADERS.map(csvEscape).join(",")];
     rows.forEach((r) => {
-      lines.push(
-        [
-          r.id,
-          r.state,
-          formatDistrictFn(r.district),
-          r.department,
-          r.category,
-          r.citizenAlias,
-          r.maskedContact || "Not Provided",
-          r.language,
-          r.status,
-          r.priority,
-          r.isRepeat ? "Repeat" : "First Report",
-          r.repeatCount,
-          r.filedDate,
-          r.description
-        ]
-          .map(csvEscape)
-          .join(",")
-      );
+      lines.push([
+        r.id, r.state, formatDistrictFn(r.district), r.department, r.category,
+        r.citizenAlias, r.maskedContact || "Not Provided", r.language, r.status,
+        r.priority, r.isRepeat ? "Repeat" : "First Report", r.repeatCount, r.filedDate, r.description
+      ].map(csvEscape).join(","));
     });
+    return lines.join("\n");
+  }
 
-    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+  function exportComplaintsCsv(rows, formatDistrictFn, showToastFn) {
+    const blob = new Blob([buildCsvContent(rows, formatDistrictFn)], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;

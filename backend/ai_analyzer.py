@@ -24,7 +24,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
-from typing import Any
+from typing import Protocol, TypedDict
 
 # Optional open-source NLP libraries (graceful fallback if not installed yet)
 try:
@@ -42,8 +42,20 @@ try:
 except ImportError:
     HAS_SENTENCE_TRANSFORMERS = False
 
+class SentenceEmbedder(Protocol):
+    """Minimal protocol for optional SentenceTransformer instances."""
+
+    def encode(self, sentences: list[str], normalize_embeddings: bool = True) -> list[list[float]]: ...
+
+
+class DepartmentProfile(TypedDict):
+    terms: set[str]
+    prototype: str
+    categories: dict[str, set[str]]
+
+
 MULTILINGUAL_MODEL_NAME = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
-_EMBEDDER_INSTANCE: Any = None
+_EMBEDDER_INSTANCE: SentenceEmbedder | None = None
 _EMBEDDER_ATTEMPTED = False
 
 LOW_CONFIDENCE_THRESHOLD = 0.55
@@ -65,7 +77,7 @@ HINDI_STOPWORDS = {
 }
 
 # Bilingual prototype descriptions + domain anchor terms for explainable matching
-DEPARTMENT_PROFILES: dict[str, dict[str, Any]] = {
+DEPARTMENT_PROFILES: dict[str, DepartmentProfile] = {
     "Water Supply": {
         "prototype": (
             "Water supply pipeline leakage low pressure drinking water borewell handpump "
@@ -195,7 +207,7 @@ DEPARTMENT_PROFILES: dict[str, dict[str, Any]] = {
 }
 
 
-def _get_sentence_embedder() -> Any:
+def _get_sentence_embedder() -> SentenceEmbedder | None:
     """Lazy-load SentenceTransformer only if already installed and locally loadable."""
     global _EMBEDDER_INSTANCE, _EMBEDDER_ATTEMPTED
     if _EMBEDDER_ATTEMPTED:
@@ -409,30 +421,16 @@ def _evaluate_human_review(
     return bool(reasons), reasons
 
 
-def analyze_complaint_text(
-    description: str,
-    existing_complaints: list[dict[str, object]],
-    district: str | None = None,
-    exclude_complaint_id: str | None = None,
-) -> dict[str, object]:
-    """Orchestrate bilingual complaint triage, similarity search, explainability, and review flagging."""
-    text = description.strip()
-    detected_language = detect_text_language(text)
-    keywords = extract_keywords(text, top_k=6)
-    tokens_set = set(tokenize_bilingual(text))
-    lower_text = text.lower()
-
-    dept_candidates, similarity_engine = _score_departments(text, tokens_set, lower_text)
-    top_dept = dept_candidates[0]
-    runner_up = dept_candidates[1] if len(dept_candidates) > 1 else {"confidence": 0.0, "department": ""}
-
-    best_category, best_cat_hits, category_confidence = _predict_category(top_dept, tokens_set, lower_text)
-    top_similar = _find_similar_complaints(text, tokens_set, existing_complaints, district, exclude_complaint_id)
-    needs_human_review, review_reasons = _evaluate_human_review(top_dept, runner_up)
-
+def _build_explainability_lines(
+    top_dept: dict[str, object],
+    best_category: str,
+    best_cat_hits: list[str],
+    top_similar: list[dict[str, object]],
+) -> list[str]:
+    """Generate concise human-readable reasoning bullets for AI triage results."""
     matched_terms: list[str] = top_dept["matched_terms"]  # type: ignore[assignment]
     top_dept_name = str(top_dept["department"])
-    explainability = [
+    return [
         (
             f"Matched domain signals for {top_dept_name}: {', '.join(matched_terms)}."
             if matched_terms
@@ -450,17 +448,36 @@ def analyze_complaint_text(
         ),
     ]
 
+
+def analyze_complaint_text(
+    description: str,
+    existing_complaints: list[dict[str, object]],
+    district: str | None = None,
+    exclude_complaint_id: str | None = None,
+) -> dict[str, object]:
+    """Orchestrate bilingual complaint triage, similarity search, explainability, and review flagging."""
+    text = description.strip()
+    tokens_set = set(tokenize_bilingual(text))
+    lower_text = text.lower()
+    dept_candidates, similarity_engine = _score_departments(text, tokens_set, lower_text)
+    top_dept = dept_candidates[0]
+    runner_up = dept_candidates[1] if len(dept_candidates) > 1 else {"confidence": 0.0, "department": ""}
+    best_category, best_cat_hits, category_confidence = _predict_category(top_dept, tokens_set, lower_text)
+    top_similar = _find_similar_complaints(text, tokens_set, existing_complaints, district, exclude_complaint_id)
+    needs_human_review, review_reasons = _evaluate_human_review(top_dept, runner_up)
+    top_dept_name = str(top_dept["department"])
+
     return {
-        "detected_language": detected_language,
+        "detected_language": detect_text_language(text),
         "suggested_department": top_dept_name,
         "department_confidence": top_dept["confidence"],
         "suggested_category": best_category,
         "category_confidence": category_confidence,
-        "keywords": keywords,
+        "keywords": extract_keywords(text, top_k=6),
         "summary": generate_short_summary(text, top_dept_name, best_category, district),
         "similar_complaints": top_similar,
         "department_candidates": dept_candidates[:3],
-        "explainability": explainability,
+        "explainability": _build_explainability_lines(top_dept, best_category, best_cat_hits, top_similar),
         "needs_human_review": needs_human_review,
         "review_reason": " ".join(review_reasons) if review_reasons else "Confidence meets automated triage threshold (demo).",
         "model_info": {
