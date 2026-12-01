@@ -756,6 +756,27 @@ button {
   white-space: nowrap;
 }
 
+.ai-sim-title {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.ai-note-zero {
+  margin: 0;
+}
+
+.ai-chips-mt {
+  margin-top: 4px;
+}
+
+.ai-detail-action {
+  margin-bottom: 6px;
+}
+
+.ai-modal-row {
+  margin-bottom: 8px;
+}
+
 .icon-btn {
   width: 38px;
   height: 38px;

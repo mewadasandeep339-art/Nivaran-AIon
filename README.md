@@ -29,10 +29,11 @@ Nivaran AI is an AI-powered public grievance analytics and decision-support prot
 ```text
 +-----------------------------------------------------------------------+
 |                    Frontend (public/ — HTML5 + CSS3 + Vanilla JS)      |
-|  - public/index.html : Blue & White GovTech Dashboard & Portal        |
-|  - public/style.css  : Responsive layout (Desktop / Tablet / Mobile)  |
-|  - public/mp-config.js: Centralized 55-District MP Config (EN + HI)   |
-|  - public/script.js  : State, Canvas Charts, fetch() API + Fallback   |
+|  - public/index.html   : Blue & White GovTech Dashboard & Portal        |
+|  - public/style.css    : Responsive layout (Desktop / Tablet / Mobile)  |
+|  - public/mp-config.js : Centralized 55-District MP Config (EN + HI)    |
+|  - public/js/          : utils, demo-data, storage, ai-engine, charts   |
+|  - public/script.js    : Main controller, filters, modals & event loop  |
 +-----------------------------------+-----------------------------------+
                                     | REST / JSON (fetch)
                                     | (Automatic localStorage fallback if offline)

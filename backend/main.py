@@ -92,17 +92,41 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Configure CORS via ALLOWED_ORIGINS env var (defaults to '*' for demo/preview URLs)
-_raw_origins = os.environ.get("ALLOWED_ORIGINS", "*").strip()
-_allowed_origins = [o.strip() for o in _raw_origins.split(",") if o.strip()] or ["*"]
+# Configure explicit trusted CORS origins via ALLOWED_ORIGINS env var (no wildcard '*')
+DEFAULT_ALLOWED_ORIGINS = [
+    "http://127.0.0.1:8000",
+    "http://localhost:8000",
+    "http://127.0.0.1:8781",
+    "http://localhost:8781",
+    "https://nivaran-aion.vercel.app",
+    "https://nivaran-ai.vercel.app",
+]
+_raw_origins = os.environ.get("ALLOWED_ORIGINS", "").strip()
+_parsed_origins = [
+    o.strip().rstrip("/")
+    for o in _raw_origins.split(",")
+    if o.strip() and o.strip() != "*"
+]
+_allowed_origins = _parsed_origins or DEFAULT_ALLOWED_ORIGINS
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins,
     allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+    allow_headers=["Content-Type", "Accept"],
 )
+
+
+@app.middleware("http")
+async def add_security_headers(request: Any, call_next: Any) -> Any:
+    """Attach baseline HTTP security headers to all API and static responses."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    return response
 
 
 def _serve_frontend_asset(asset_key: str) -> FileResponse:

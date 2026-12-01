@@ -4,10 +4,13 @@
  * State: Madhya Pradesh (55 Districts) | Country: India
  * Tagline: "From Complaints to Solutions with AI"
  *
- * Pure Vanilla JavaScript (zero frameworks).
- * Note: All sample complaints, metrics, and AI insights are fictional
- *       DEMO DATA stored locally in browser localStorage.
- *       Not connected to CM Helpline 181 or any official government database.
+ * Modular Vanilla JavaScript orchestrator consuming:
+ *   - mp-config.js       (window.NIVARAN_MP_CONFIG)
+ *   - js/utils.js        (window.NivaranUtils)
+ *   - js/demo-data.js    (window.NivaranDemoData)
+ *   - js/storage.js      (window.NivaranStorage)
+ *   - js/ai-engine.js    (window.NivaranAI)
+ *   - js/charts.js       (window.NivaranCharts)
  * ==========================================================================
  */
 
@@ -15,907 +18,45 @@
   "use strict";
 
   const CONFIG = window.NIVARAN_MP_CONFIG;
-  if (!CONFIG || !Array.isArray(CONFIG.districts)) {
-    throw new Error("mp-config.js must be loaded before script.js");
+  const Utils = window.NivaranUtils;
+  const DemoData = window.NivaranDemoData;
+  const Storage = window.NivaranStorage;
+  const AI = window.NivaranAI;
+  const Charts = window.NivaranCharts;
+
+  if (!CONFIG || !Array.isArray(CONFIG.districts) || !Utils || !DemoData || !Storage || !AI || !Charts) {
+    throw new Error("Required Nivaran AI modules must be loaded before script.js");
   }
 
-  const STORAGE_KEY = "nivaran_ai_mp_demo_complaints_v4";
-  const ACTIONS_STORAGE_KEY = "nivaran_ai_mp_preventive_actions_v1";
   const MP_STATE = CONFIG.state;
   const MP_DISTRICTS = CONFIG.districts;
   const MP_DEPARTMENTS = CONFIG.departments.map((d) => d.name);
   const DEPARTMENT_CATEGORIES = CONFIG.departmentCategories;
-
   const DISTRICT_MAP = new Map(MP_DISTRICTS.map((d) => [d.name, d]));
-
-  /* ------------------------------------------------------------------------
-     1. Fictional DEMO DATA across Madhya Pradesh Districts (EN + HI)
-     ------------------------------------------------------------------------ */
-  const INITIAL_MP_COMPLAINTS = [
-    {
-      id: "NIV-MP-2601",
-      state: "Madhya Pradesh",
-      district: "Bhopal",
-      department: "Water Supply",
-      category: "Pipeline & Supply",
-      title: "Recurring low water pressure in Kolar Road Ward 82",
-      description:
-        "DEMO DATA: Households across Sector C report low morning supply pressure for 3 consecutive weeks.",
-      language: "English",
-      status: "Escalated",
-      priority: "High",
-      isRepeat: true,
-      repeatCount: 14,
-      filedDate: "2026-11-30",
-      citizenAlias: "Resident Welfare K-82 (Demo)"
-    },
-    {
-      id: "NIV-MP-2602",
-      state: "Madhya Pradesh",
-      district: "Bhopal",
-      department: "Water Supply",
-      category: "Pipeline & Supply",
-      title: "कोलार रोड सेक्टर बी में सुबह पेयजल दबाव अत्यंत कम",
-      description:
-        "DEMO DATA: पिछले दो सप्ताह से मुख्य वितरण लाइन में लीकेज के कारण पर्याप्त पानी नहीं मिल रहा है।",
-      language: "Hindi",
-      status: "Pending",
-      priority: "High",
-      isRepeat: true,
-      repeatCount: 9,
-      filedDate: "2026-11-29",
-      citizenAlias: "अमित वर्मा (Demo)"
-    },
-    {
-      id: "NIV-MP-2603",
-      state: "Madhya Pradesh",
-      district: "Bhopal",
-      department: "Roads & Transport",
-      category: "Road Surface Damage",
-      title: "Recurring pothole erosion near Habibganj Underpass approach",
-      description:
-        "DEMO DATA: Cold-mix patch eroded again due to heavy bus traffic and stagnant drainage.",
-      language: "English",
-      status: "In Progress",
-      priority: "High",
-      isRepeat: true,
-      repeatCount: 7,
-      filedDate: "2026-11-28",
-      citizenAlias: "Commuter Forum BPL (Demo)"
-    },
-    {
-      id: "NIV-MP-2604",
-      state: "Madhya Pradesh",
-      district: "Bhopal",
-      department: "Sanitation & Waste",
-      category: "Solid Waste Pickup",
-      title: "Missed morning garbage collection van near New Market",
-      description:
-        "DEMO DATA: Secondary bin point overflow reported twice this week during peak market hours.",
-      language: "English",
-      status: "Resolved",
-      priority: "Medium",
-      isRepeat: false,
-      repeatCount: 1,
-      filedDate: "2026-11-26",
-      citizenAlias: "Market Assoc. (Demo)"
-    },
-    {
-      id: "NIV-MP-2605",
-      state: "Madhya Pradesh",
-      district: "Indore",
-      department: "Roads & Transport",
-      category: "Signal Maintenance",
-      title: "Repeated traffic signal sync fault at Vijay Nagar Square",
-      description:
-        "DEMO DATA: Peak-hour signal timer drift causing recurring evening congestion across Ring Road.",
-      language: "English",
-      status: "Pending",
-      priority: "High",
-      isRepeat: true,
-      repeatCount: 12,
-      filedDate: "2026-11-30",
-      citizenAlias: "Indore Transit Watch (Demo)"
-    },
-    {
-      id: "NIV-MP-2606",
-      state: "Madhya Pradesh",
-      district: "Indore",
-      department: "Sanitation & Waste",
-      category: "Sewer Maintenance",
-      title: "भंवरकुआं क्षेत्र में सीवर चैंबर बार-बार ओवरफ्लो होने की समस्या",
-      description:
-        "DEMO DATA: मुख्य जंक्शन पर गाद जमा होने से सप्ताह में तीसरी बार सीवर लाइन जाम हुई।",
-      language: "Hindi",
-      status: "Escalated",
-      priority: "High",
-      isRepeat: true,
-      repeatCount: 10,
-      filedDate: "2026-11-29",
-      citizenAlias: "प्रिया जोशी (Demo)"
-    },
-    {
-      id: "NIV-MP-2607",
-      state: "Madhya Pradesh",
-      district: "Indore",
-      department: "Water Supply",
-      category: "Leakage Control",
-      title: "Treated water valve leakage near Palasia Junction",
-      description:
-        "DEMO DATA: Underground sluice gasket replaced; pressure restored to normal.",
-      language: "English",
-      status: "Resolved",
-      priority: "Medium",
-      isRepeat: false,
-      repeatCount: 1,
-      filedDate: "2026-11-25",
-      citizenAlias: "Citizen #IND-42 (Demo)"
-    },
-    {
-      id: "NIV-MP-2608",
-      state: "Madhya Pradesh",
-      district: "Jabalpur",
-      department: "Electricity & Grid",
-      category: "Feeder Load",
-      title: "Evening voltage fluctuation in Garha Feeder Zone 3",
-      description:
-        "DEMO DATA: Transformer load imbalance between 19:00-22:00 triggering repeated feeder tripping.",
-      language: "English",
-      status: "Pending",
-      priority: "High",
-      isRepeat: true,
-      repeatCount: 11,
-      filedDate: "2026-11-29",
-      citizenAlias: "Garha Colony (Demo)"
-    },
-    {
-      id: "NIV-MP-2609",
-      state: "Madhya Pradesh",
-      district: "Jabalpur",
-      department: "Public Works",
-      category: "Drainage Safety",
-      title: "सदर बाजार नाले के टूटे स्लैब की मरम्मत में देरी",
-      description:
-        "DEMO DATA: पैदल मार्ग के पास खुला नाला होने से नागरिकों को आवागमन में कठिनाई।",
-      language: "Hindi",
-      status: "In Progress",
-      priority: "Medium",
-      isRepeat: true,
-      repeatCount: 5,
-      filedDate: "2026-11-27",
-      citizenAlias: "राजेश तिवारी (Demo)"
-    },
-    {
-      id: "NIV-MP-2610",
-      state: "Madhya Pradesh",
-      district: "Gwalior",
-      department: "Water Supply",
-      category: "Water Quality",
-      title: "Turbidity spike reported in Morar overhead tank distribution",
-      description:
-        "DEMO DATA: Repeat water clarity complaints logged across three adjoining wards after maintenance.",
-      language: "English",
-      status: "Escalated",
-      priority: "High",
-      isRepeat: true,
-      repeatCount: 9,
-      filedDate: "2026-11-29",
-      citizenAlias: "Morar Civic Group (Demo)"
-    },
-    {
-      id: "NIV-MP-2611",
-      state: "Madhya Pradesh",
-      district: "Gwalior",
-      department: "Roads & Transport",
-      category: "Road Safety",
-      title: "Faded pedestrian markings near Lashkar Hospital Gate",
-      description:
-        "DEMO DATA: Thermoplastic strips repainted and reflective studs installed.",
-      language: "English",
-      status: "Resolved",
-      priority: "Medium",
-      isRepeat: false,
-      repeatCount: 1,
-      filedDate: "2026-11-24",
-      citizenAlias: "Citizen #GWL-19 (Demo)"
-    },
-    {
-      id: "NIV-MP-2612",
-      state: "Madhya Pradesh",
-      district: "Ujjain",
-      department: "Sanitation & Waste",
-      category: "Solid Waste Pickup",
-      title: "फ्रीगंज मार्केट क्षेत्र में रात्रिकालीन कचरा उठाव अनियमित",
-      description:
-        "DEMO DATA: त्योहार और सप्ताहांत भीड़ के बाद सुबह कचरा डिब्बे ओवरफ्लो हो रहे हैं।",
-      language: "Hindi",
-      status: "Pending",
-      priority: "High",
-      isRepeat: true,
-      repeatCount: 8,
-      filedDate: "2026-11-28",
-      citizenAlias: "महेश पाटीदार (Demo)"
-    },
-    {
-      id: "NIV-MP-2613",
-      state: "Madhya Pradesh",
-      district: "Ujjain",
-      department: "Healthcare Services",
-      category: "Clinic Operations",
-      title: "Morning OPD token queue delay at Sub-District Dispensary",
-      description:
-        "DEMO DATA: Extra registration counter opened; average wait time reduced.",
-      language: "English",
-      status: "Resolved",
-      priority: "Medium",
-      isRepeat: false,
-      repeatCount: 1,
-      filedDate: "2026-11-23",
-      citizenAlias: "Citizen #UJN-08 (Demo)"
-    },
-    {
-      id: "NIV-MP-2614",
-      state: "Madhya Pradesh",
-      district: "Rewa",
-      department: "Electricity & Grid",
-      category: "Transformer Fault",
-      title: "Frequent 11kV rural feeder tripping in Sirmour Road belt",
-      description:
-        "DEMO DATA: Insulator breakdown and overload causing recurring evening outages.",
-      language: "English",
-      status: "Pending",
-      priority: "High",
-      isRepeat: true,
-      repeatCount: 10,
-      filedDate: "2026-11-28",
-      citizenAlias: "Rewa Farmers Forum (Demo)"
-    },
-    {
-      id: "NIV-MP-2615",
-      state: "Madhya Pradesh",
-      district: "Rewa",
-      department: "Revenue & Land Records",
-      category: "Khasra Correction",
-      title: "खसरा अभिलेख त्रुटि सुधार आवेदन दो माह से लंबित",
-      description:
-        "DEMO DATA: तहसील पोर्टल पर डिजिटल हस्ताक्षर सत्यापन अटकने से बार-बार आवेदन।",
-      language: "Hindi",
-      status: "In Progress",
-      priority: "Medium",
-      isRepeat: true,
-      repeatCount: 6,
-      filedDate: "2026-11-26",
-      citizenAlias: "संदीप पटेल (Demo)"
-    },
-    {
-      id: "NIV-MP-2616",
-      state: "Madhya Pradesh",
-      district: "Sagar",
-      department: "Water Supply",
-      category: "Handpump & Borewell",
-      title: "Recurring handpump cylinder failure in Makronia Ward 6",
-      description:
-        "DEMO DATA: Four repeated repair requests logged in 30 days due to worn riser pipes.",
-      language: "English",
-      status: "Pending",
-      priority: "High",
-      isRepeat: true,
-      repeatCount: 7,
-      filedDate: "2026-11-27",
-      citizenAlias: "Makronia Block (Demo)"
-    },
-    {
-      id: "NIV-MP-2617",
-      state: "Madhya Pradesh",
-      district: "Satna",
-      department: "Roads & Transport",
-      category: "Road Surface Damage",
-      title: "सतना-मैहर बाईपास जंक्शन पर बार-बार सड़क धंसने की शिकायत",
-      description:
-        "DEMO DATA: भारी मालवाहक वाहनों और जल निकासी न होने से सड़क पर गड्ढे।",
-      language: "Hindi",
-      status: "Escalated",
-      priority: "High",
-      isRepeat: true,
-      repeatCount: 8,
-      filedDate: "2026-11-29",
-      citizenAlias: "ट्रांसपोर्ट यूनियन (Demo)"
-    },
-    {
-      id: "NIV-MP-2618",
-      state: "Madhya Pradesh",
-      district: "Singrauli",
-      department: "Healthcare Services",
-      category: "Pharmacy Inventory",
-      title: "Repeated respiratory medicine stockout at Block Health Unit",
-      description:
-        "DEMO DATA: High industrial dust zone requires buffer inventory replenishment.",
-      language: "English",
-      status: "Pending",
-      priority: "High",
-      isRepeat: true,
-      repeatCount: 6,
-      filedDate: "2026-11-28",
-      citizenAlias: "Waidhan Citizens (Demo)"
-    },
-    {
-      id: "NIV-MP-2619",
-      state: "Madhya Pradesh",
-      district: "Morena",
-      department: "Electricity & Grid",
-      category: "Grid Reliability",
-      title: "मुरैना औद्योगिक क्षेत्र में अनियमित बिजली कटौती",
-      description:
-        "DEMO DATA: दोपहर के समय वोल्टेज ड्रॉप से लघु इकाइयों का कार्य प्रभावित।",
-      language: "Hindi",
-      status: "In Progress",
-      priority: "High",
-      isRepeat: true,
-      repeatCount: 7,
-      filedDate: "2026-11-27",
-      citizenAlias: "लघु उद्योग मंच (Demo)"
-    },
-    {
-      id: "NIV-MP-2620",
-      state: "Madhya Pradesh",
-      district: "Dewas",
-      department: "Sanitation & Waste",
-      category: "Drain Cleaning",
-      title: "Silted stormwater channel behind AB Road Industrial Belt",
-      description:
-        "DEMO DATA: Desilting team deployed and blockage cleared.",
-      language: "English",
-      status: "Resolved",
-      priority: "Medium",
-      isRepeat: false,
-      repeatCount: 1,
-      filedDate: "2026-11-22",
-      citizenAlias: "Citizen #DWS-14 (Demo)"
-    },
-    {
-      id: "NIV-MP-2621",
-      state: "Madhya Pradesh",
-      district: "Chhindwara",
-      department: "Public Works",
-      category: "School & Building Repair",
-      title: "प्राथमिक विद्यालय भवन की छत रिसाव मरम्मत लंबित",
-      description:
-        "DEMO DATA: दो कक्षाओं में सीलन की समस्या हेतु प्राक्कलन स्वीकृत होना शेष।",
-      language: "Hindi",
-      status: "Pending",
-      priority: "Medium",
-      isRepeat: true,
-      repeatCount: 4,
-      filedDate: "2026-11-26",
-      citizenAlias: "पालक शिक्षक संघ (Demo)"
-    },
-    {
-      id: "NIV-MP-2622",
-      state: "Madhya Pradesh",
-      district: "Ratlam",
-      department: "Water Supply",
-      category: "Pipeline & Supply",
-      title: "Alternating supply schedule disruption in Station Road Zone",
-      description:
-        "DEMO DATA: Booster pump starter replaced; normal supply cycle resumed.",
-      language: "English",
-      status: "Resolved",
-      priority: "Medium",
-      isRepeat: true,
-      repeatCount: 4,
-      filedDate: "2026-11-21",
-      citizenAlias: "Citizen #RTM-07 (Demo)"
-    },
-    {
-      id: "NIV-MP-2623",
-      state: "Madhya Pradesh",
-      district: "Vidisha",
-      department: "Revenue & Land Records",
-      category: "Land Mutation Delay",
-      title: "नामांतरण प्रकरण निपटान में 45 दिनों से अधिक विलंब",
-      description:
-        "DEMO DATA: ग्रामीण सर्कल में ऑनलाइन नोटिस तामील न होने से बार-बार सुनवाई स्थगित।",
-      language: "Hindi",
-      status: "Pending",
-      priority: "Medium",
-      isRepeat: true,
-      repeatCount: 5,
-      filedDate: "2026-11-25",
-      citizenAlias: "किसान सहायता समूह (Demo)"
-    },
-    {
-      id: "NIV-MP-2624",
-      state: "Madhya Pradesh",
-      district: "Sehore",
-      department: "Roads & Transport",
-      category: "Rural Connectivity",
-      title: "Culvert shoulder erosion on Gram Panchayat Link Road",
-      description:
-        "DEMO DATA: Stone pitching repaired and warning bollards placed.",
-      language: "English",
-      status: "Resolved",
-      priority: "Low",
-      isRepeat: false,
-      repeatCount: 1,
-      filedDate: "2026-11-20",
-      citizenAlias: "Gram Sabha (Demo)"
-    },
-    {
-      id: "NIV-MP-2625",
-      state: "Madhya Pradesh",
-      district: "Khandwa",
-      department: "Electricity & Grid",
-      category: "Public Lighting",
-      title: "LED streetlight pole cluster dark along Bus Stand stretch",
-      description:
-        "DEMO DATA: Timer switch replaced; all 18 fixtures restored.",
-      language: "English",
-      status: "Resolved",
-      priority: "Low",
-      isRepeat: false,
-      repeatCount: 1,
-      filedDate: "2026-11-19",
-      citizenAlias: "Citizen #KNW-22 (Demo)"
-    },
-    {
-      id: "NIV-MP-2626",
-      state: "Madhya Pradesh",
-      district: "Narmadapuram",
-      department: "Sanitation & Waste",
-      category: "Waste Compliance",
-      title: "नर्मदा घाट मार्ग पर कचरा डंपिंग की पुनरावृत्ति",
-      description:
-        "DEMO DATA: सप्ताहांत में अतिरिक्त डस्टबिन और निगरानी न होने से गंदगी फैलती है।",
-      language: "Hindi",
-      status: "Pending",
-      priority: "High",
-      isRepeat: true,
-      repeatCount: 6,
-      filedDate: "2026-11-27",
-      citizenAlias: "नर्मदा स्वच्छता दल (Demo)"
-    },
-    {
-      id: "NIV-MP-2627",
-      state: "Madhya Pradesh",
-      district: "Katni",
-      department: "Roads & Transport",
-      category: "Road Surface Damage",
-      title: "Heavy truck rutting near Mudwara Railway Overbridge",
-      description:
-        "DEMO DATA: Surface leveling scheduled with reinforcement aggregate.",
-      language: "English",
-      status: "In Progress",
-      priority: "High",
-      isRepeat: true,
-      repeatCount: 5,
-      filedDate: "2026-11-26",
-      citizenAlias: "Citizen #KTE-33 (Demo)"
-    },
-    {
-      id: "NIV-MP-2628",
-      state: "Madhya Pradesh",
-      district: "Shahdol",
-      department: "Healthcare Services",
-      category: "Emergency Response",
-      title: "जननी एक्सप्रेस एंबुलेंस रिस्पॉन्स समय में देरी",
-      description:
-        "DEMO DATA: दूरस्थ विकासखंड में नेटवर्क समन्वय के कारण शिफ्ट बदलाव पर विलंब।",
-      language: "Hindi",
-      status: "Pending",
-      priority: "High",
-      isRepeat: true,
-      repeatCount: 4,
-      filedDate: "2026-11-25",
-      citizenAlias: "स्वास्थ्य मित्र (Demo)"
-    },
-    {
-      id: "NIV-MP-2629",
-      state: "Madhya Pradesh",
-      district: "Maihar",
-      department: "Public Works",
-      category: "Pedestrian Paths",
-      title: "Damaged walkway pavers near Temple Approach Corridor",
-      description:
-        "DEMO DATA: Interlocking tiles relaid ahead of weekend pilgrim footfall.",
-      language: "English",
-      status: "Resolved",
-      priority: "Medium",
-      isRepeat: false,
-      repeatCount: 1,
-      filedDate: "2026-11-22",
-      citizenAlias: "Civic Walkers (Demo)"
-    },
-    {
-      id: "NIV-MP-2630",
-      state: "Madhya Pradesh",
-      district: "Pandhurna",
-      department: "Water Supply",
-      category: "Leakage Control",
-      title: "Main distribution joint leak at Orange Mandi Road",
-      description:
-        "DEMO DATA: Repeated pressure loss reported by adjoining residential lanes.",
-      language: "English",
-      status: "Pending",
-      priority: "Medium",
-      isRepeat: true,
-      repeatCount: 3,
-      filedDate: "2026-11-24",
-      citizenAlias: "Citizen #PND-05 (Demo)"
-    },
-    {
-      id: "NIV-MP-2631",
-      state: "Madhya Pradesh",
-      district: "Mauganj",
-      department: "Revenue & Land Records",
-      category: "Boundary Demarcation",
-      title: "सीमांकन आवेदन का निर्धारित समय-सीमा में निराकरण न होना",
-      description:
-        "DEMO DATA: ईटीएस मशीन उपलब्धता की कमी से किसानों द्वारा पुनः शिकायत।",
-      language: "Hindi",
-      status: "In Progress",
-      priority: "Medium",
-      isRepeat: true,
-      repeatCount: 3,
-      filedDate: "2026-11-23",
-      citizenAlias: "किसान समूह मऊगंज (Demo)"
-    },
-    {
-      id: "NIV-MP-2632",
-      state: "Madhya Pradesh",
-      district: "Mandsaur",
-      department: "Electricity & Grid",
-      category: "Feeder Load",
-      title: "Agricultural feeder voltage dip during irrigation schedule",
-      description:
-        "DEMO DATA: Capacitor bank maintenance completed; voltage stabilized.",
-      language: "English",
-      status: "Resolved",
-      priority: "Medium",
-      isRepeat: false,
-      repeatCount: 1,
-      filedDate: "2026-11-21",
-      citizenAlias: "Citizen #MDS-11 (Demo)"
-    },
-    {
-      id: "NIV-MP-2633",
-      state: "Madhya Pradesh",
-      district: "Damoh",
-      department: "Healthcare Services",
-      category: "Diagnostic Services",
-      title: "जिला अस्पताल लैब रिपोर्ट वितरण में दो दिन की देरी",
-      description:
-        "DEMO DATA: सैंपल प्रोसेसिंग लोड बढ़ने से आउटपेशेंट रिपोर्ट समय पर नहीं मिल पा रही।",
-      language: "Hindi",
-      status: "Pending",
-      priority: "Medium",
-      isRepeat: false,
-      repeatCount: 1,
-      filedDate: "2026-11-24",
-      citizenAlias: "रोगी कल्याण मंच (Demo)"
-    },
-    {
-      id: "NIV-MP-2634",
-      state: "Madhya Pradesh",
-      district: "Betul",
-      department: "Public Works",
-      category: "Civic Infrastructure",
-      title: "Community hall rainwater gutter blockage resolved",
-      description:
-        "DEMO DATA: Downspout cleared and roof waterproofing patched.",
-      language: "English",
-      status: "Resolved",
-      priority: "Low",
-      isRepeat: false,
-      repeatCount: 1,
-      filedDate: "2026-11-18",
-      citizenAlias: "Ward Committee (Demo)"
-    },
-    {
-      id: "NIV-MP-2635",
-      state: "Madhya Pradesh",
-      district: "Khargone",
-      department: "Water Supply",
-      category: "Pipeline & Supply",
-      title: "Low tail-end water pressure in Sanawad Road Colony",
-      description:
-        "DEMO DATA: Air-release valve repaired and tail-end flow restored.",
-      language: "English",
-      status: "Resolved",
-      priority: "Medium",
-      isRepeat: false,
-      repeatCount: 1,
-      filedDate: "2026-11-20",
-      citizenAlias: "Citizen #KGN-16 (Demo)"
-    },
-    {
-      id: "NIV-MP-2636",
-      state: "Madhya Pradesh",
-      district: "Niwari",
-      department: "Revenue & Land Records",
-      category: "Certificate Issuance",
-      title: "आय एवं निवास प्रमाण पत्र सत्यापन पोर्टल विलंब",
-      description:
-        "DEMO DATA: लोक सेवा केंद्र आवेदन 14 दिनों से सत्यापन स्तर पर लंबित।",
-      language: "Hindi",
-      status: "Resolved",
-      priority: "Low",
-      isRepeat: false,
-      repeatCount: 1,
-      filedDate: "2026-11-19",
-      citizenAlias: "नागरिक सेवा निवाड़ी (Demo)"
-    }
-  ];
-
-  // Knowledge base for department/category-linked root causes & preventive actions
-  const ROOT_CAUSE_KNOWLEDGE = {
-    "Water Supply": {
-      title: "Aging Valve & Tail-End Pressure Loss",
-      summary:
-        "Repeat pipeline and borewell complaints correlate with corroded sluice valves, air-lock pockets, and unmonitored tail-end supply drops.",
-      recommendationTitle: "Deploy Zonal Pressure Telemetry & Replace Corroded Valves",
-      recommendationAction:
-        "Audit high-repeat wards, replace leaking sluice gaskets, and install digital pressure loggers at tail-end junctions.",
-      impact: "-38% est. repeat water complaints (Demo)"
-    },
-    "Roads & Transport": {
-      title: "Sub-Base Drainage Failure & Cold-Mix Erosion",
-      summary:
-        "Repeated pothole and junction complaints occur where temporary cold-mix patches degrade under heavy axle loads and poor shoulder drainage.",
-      recommendationTitle: "Schedule Hot-Mix Resurfacing with Shoulder Drainage",
-      recommendationAction:
-        "Replace recurring patchwork with full sub-base hot-mix paving and clear roadside stormwater outlets.",
-      impact: "-46% est. re-opened road tickets (Demo)"
-    },
-    "Electricity & Grid": {
-      title: "Peak-Hour Feeder Overload & Phase Imbalance",
-      summary:
-        "Voltage fluctuations and feeder tripping cluster during evening peak windows due to unbalanced distribution transformer loading.",
-      recommendationTitle: "Rebalance 11kV Feeder Phases & Add Capacitor Banks",
-      recommendationAction:
-        "Redistribute evening commercial lighting loads across auxiliary feeders and schedule thermal hotspot inspections.",
-      impact: "-34% est. outage complaints (Demo)"
-    },
-    "Sanitation & Waste": {
-      title: "Route Compliance Gaps & Unscheduled Desilting",
-      summary:
-        "Overflowing bins and blocked sewer chambers repeat when compactor shift handovers lack GPS checkpoint alerts and pre-monsoon desilting.",
-      recommendationTitle: "Enable GPS Beat Tracking & Weekly Jetting Desilting",
-      recommendationAction:
-        "Assign standby compactor coverage for high-density market beats and automate skipped-checkpoint alerts.",
-      impact: "-42% est. repeat sanitation tickets (Demo)"
-    },
-    "Healthcare Services": {
-      title: "Buffer Stock & Shift-Handover Coordination Lag",
-      summary:
-        "Pharmacy stockouts and emergency response delays stem from static monthly reorder thresholds and shift-change dispatch gaps.",
-      recommendationTitle: "Automate Min-Max Pharmacy Reorders & Shift Handover",
-      recommendationAction:
-        "Set automated 14-day buffer alerts for essential medicines and overlap ambulance dispatch shift schedules.",
-      impact: "-31% est. service delay reports (Demo)"
-    },
-    "Public Works": {
-      title: "Delayed Preventive Civil Maintenance Cycles",
-      summary:
-        "Broken drain slabs and building seepage repeat when minor civil repairs wait for consolidated annual tenders.",
-      recommendationTitle: "Create Rapid-Repair Zonal Rate Contracts",
-      recommendationAction:
-        "Use pre-approved micro-maintenance contracts for drain covers, school roofs, and pedestrian pavers within 72 hours.",
-      impact: "-36% est. repeat civil hazards (Demo)"
-    },
-    "Revenue & Land Records": {
-      title: "Manual Verification Bottlenecks & Equipment Queue",
-      summary:
-        "Land mutation, Khasra correction, and demarcation delays repeat due to pending digital sign-offs and shared survey equipment.",
-      recommendationTitle: "Automate SLA Escalation & Pool Survey Kits",
-      recommendationAction:
-        "Trigger 15-day auto-reminders on pending tehsil verifications and schedule shared ETS demarcation camps.",
-      impact: "-40% est. overdue revenue filings (Demo)"
-    }
-  };
-
-  const INITIAL_NOTIFICATIONS = [
-    {
-      id: "NOTIF-MP-1",
-      title: "Repeat Cluster Alert: Bhopal (भोपाल)",
-      body: "Water Supply logged 2 linked repeat complaints (23 cumulative reports) in Kolar Road zone (DEMO DATA).",
-      severity: "critical",
-      time: "10 mins ago",
-      read: false,
-      filterDept: "Water Supply",
-      filterDistrict: "Bhopal"
-    },
-    {
-      id: "NOTIF-MP-2",
-      title: "Top Hotspot District: Indore (इंदौर)",
-      body: "Traffic signal sync & sewer overflow complaints flagged as recurring high-priority issues (DEMO DATA).",
-      severity: "critical",
-      time: "35 mins ago",
-      read: false,
-      filterDept: "all",
-      filterDistrict: "Indore"
-    },
-    {
-      id: "NOTIF-MP-3",
-      title: "State-Wide AI Pattern Scan Ready",
-      body: "Analyzed all 55 MP districts in demo dataset; Top 10 recurring district rankings updated.",
-      severity: "info",
-      time: "1 hour ago",
-      read: false,
-      filterDept: "all",
-      filterDistrict: "all"
-    },
-    {
-      id: "NOTIF-MP-4",
-      title: "Emerging Issue: Satna & Rewa",
-      body: "Bypass road damage (Satna) and 11kV feeder tripping (Rewa) marked high priority (DEMO DATA).",
-      severity: "warning",
-      time: "Yesterday",
-      read: false,
-      filterDept: "all",
-      filterDistrict: "Satna"
-    }
-  ];
-
-  /* ------------------------------------------------------------------------
-     2. LocalStorage Persistence & Application State
-     ------------------------------------------------------------------------ */
-  function getTodayIsoDate() {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, "0");
-    const d = String(now.getDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
-  }
-
-  function maskMobileNumber(rawMobile) {
-    const digits = String(rawMobile || "").replace(/\D/g, "");
-    if (!digits) return "";
-    if (digits.length < 4) return "******";
-    return `******${digits.slice(-4)}`;
-  }
+  const ROOT_CAUSE_KNOWLEDGE = DemoData.ROOT_CAUSE_KNOWLEDGE;
 
   function normalizeComplaint(record) {
-    const rawDistrict = record.district === "Agar-Malwa" ? "Agar Malwa" : record.district;
-    const districtName = DISTRICT_MAP.has(rawDistrict) ? rawDistrict : "Bhopal";
-    return {
-      ...record,
-      state: record.state || MP_STATE.name,
-      district: districtName,
-      language: record.language === "Hindi" ? "Hindi" : "English",
-      citizenAlias: record.citizenAlias || "Anonymous Citizen (Demo)",
-      maskedContact: record.maskedContact || "",
-      officerActions: Array.isArray(record.officerActions) ? record.officerActions : []
-    };
-  }
-
-  // Ensures every one of the 55 Madhya Pradesh districts has fictional DEMO DATA records
-  function buildComplete55DistrictSeed() {
-    const base = INITIAL_MP_COMPLAINTS.map(normalizeComplaint);
-    const covered = new Set(base.map((c) => c.district));
-    const statuses = ["Pending", "In Progress", "Resolved", "Escalated"];
-    const priorities = ["High", "Medium", "Low"];
-    let seq = 2637;
-
-    MP_DISTRICTS.forEach((dist, idx) => {
-      if (covered.has(dist.name)) return;
-
-      const dept = MP_DEPARTMENTS[idx % MP_DEPARTMENTS.length];
-      const cats = DEPARTMENT_CATEGORIES[dept] || ["General Service"];
-      const cat = cats[idx % cats.length];
-      const isHindi = idx % 2 === 1;
-      const isRepeat = idx % 3 !== 2;
-      const status = statuses[idx % statuses.length];
-      const priority = priorities[idx % priorities.length];
-      const day = String(18 + (idx % 12)).padStart(2, "0");
-
-      base.push(
-        normalizeComplaint({
-          id: `NIV-MP-${seq++}`,
-          state: "Madhya Pradesh",
-          district: dist.name,
-          department: dept,
-          category: cat,
-          title: isHindi
-            ? `${dist.nameHi} वार्ड ${(idx % 12) + 1} में ${cat} से संबंधित डेमो शिकायत`
-            : `${cat} service delivery complaint in ${dist.name} Ward ${(idx % 12) + 1}`,
-          description: isHindi
-            ? `DEMO DATA: ${dist.nameHi} (${dist.name}) के नागरिकों द्वारा ${dept} के अंतर्गत ${cat} हेतु काल्पनिक परीक्षण शिकायत।`
-            : `DEMO DATA: Simulated fictional grievance for ${dist.name} under ${dept} (${cat}) for district-wise dashboard testing.`,
-          language: isHindi ? "Hindi" : "English",
-          status,
-          priority,
-          isRepeat,
-          repeatCount: isRepeat ? 2 + (idx % 5) : 1,
-          filedDate: `2026-11-${day}`,
-          citizenAlias: isHindi ? `नागरिक ${dist.nameHi} (Demo)` : `Citizen #${dist.id} (Demo)`
-        })
-      );
-
-      // Add a second resolved/follow-up demo record for half of these districts for richer district charts
-      if (idx % 2 === 0) {
-        const dept2 = MP_DEPARTMENTS[(idx + 2) % MP_DEPARTMENTS.length];
-        const cat2 = (DEPARTMENT_CATEGORIES[dept2] || ["Civic Service"])[0];
-        base.push(
-          normalizeComplaint({
-            id: `NIV-MP-${seq++}`,
-            state: "Madhya Pradesh",
-            district: dist.name,
-            department: dept2,
-            category: cat2,
-            title: `${cat2} follow-up resolution log in ${dist.name}`,
-            description: `DEMO DATA: Secondary fictional record showing resolved status under ${dept2} in ${dist.name}.`,
-            language: "English",
-            status: "Resolved",
-            priority: "Low",
-            isRepeat: false,
-            repeatCount: 1,
-            filedDate: `2026-11-${String(12 + (idx % 10)).padStart(2, "0")}`,
-            citizenAlias: `Civic Forum ${dist.name} (Demo)`
-          })
-        );
-      }
-    });
-
-    return base;
+    return Storage.normalizeComplaint(record, CONFIG, DISTRICT_MAP);
   }
 
   function saveComplaintsToStorage() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.complaints));
-    } catch (_err) {
-      // Ignore storage errors in restricted browser contexts
-    }
-  }
-
-  function loadComplaintsFromStorage() {
-    const seeded = buildComplete55DistrictSeed();
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
-        return seeded;
-      }
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.map(normalizeComplaint);
-      }
-    } catch (_err) {
-      // Fall back to default seeded MP demo dataset
-    }
-    return seeded;
-  }
-
-  function loadPreventiveActions() {
-    try {
-      const raw = localStorage.getItem(ACTIONS_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object") return parsed;
-      }
-    } catch (_err) {
-      // Ignore storage error
-    }
-    return {};
+    Storage.saveComplaintsToStorage(state.complaints);
   }
 
   function savePreventiveActions() {
-    try {
-      localStorage.setItem(ACTIONS_STORAGE_KEY, JSON.stringify(state.preventiveActions));
-    } catch (_err) {
-      // Ignore storage error
-    }
+    Storage.savePreventiveActions(state.preventiveActions);
   }
 
   const state = {
     complaints: [],
-    notifications: structuredClone(INITIAL_NOTIFICATIONS),
-    preventiveActions: loadPreventiveActions(),
+    notifications: structuredClone(DemoData.INITIAL_NOTIFICATIONS),
+    preventiveActions: Storage.loadPreventiveActions(),
     activeRootCauseData: null,
     activeView: "overview",
-    districtDisplayLang: "bilingual", // 'bilingual' | 'en' | 'hi'
+    districtDisplayLang: "bilingual",
     filters: {
       search: "",
-      district: "all", // 'all' (All Madhya Pradesh) or exact district.name
+      district: "all",
       department: "all",
       category: "all",
       status: "all",
@@ -925,8 +66,8 @@
     },
     directorySearch: "",
     directoryMode: "all",
-    directorySort: "name", // 'name' | 'total' | 'repeat' | 'pending'
-    directoryView: "cards", // 'cards' | 'table'
+    directorySort: "name",
+    directoryView: "cards",
     filterKbdIdx: -1,
     regKbdIdx: -1,
     currentPage: 1,
@@ -940,11 +81,10 @@
     districtHitboxes: []
   };
 
-  state.complaints = loadComplaintsFromStorage();
+  state.complaints = Storage.loadComplaintsFromStorage(CONFIG, DISTRICT_MAP, () =>
+    DemoData.buildComplete55DistrictSeed(CONFIG, normalizeComplaint)
+  );
 
-  /* ------------------------------------------------------------------------
-     2b. Local Browser Storage Status Indicator
-     ------------------------------------------------------------------------ */
   function renderDemoStorageBadge() {
     if (dom.backendStatusText) {
       dom.backendStatusText.textContent = "LocalStorage Demo Mode";
@@ -1141,26 +281,16 @@
   /* ------------------------------------------------------------------------
      4. Formatting, Bilingual District Helpers & Data Aggregation
      ------------------------------------------------------------------------ */
-  function escapeHtml(text) {
-    const div = document.createElement("div");
-    div.textContent = String(text);
-    return div.innerHTML;
-  }
+  const escapeHtml = Utils.escapeHtml;
+  const getTodayIsoDate = Utils.getTodayIsoDate;
+  const maskMobileNumber = Utils.maskMobileNumber;
 
   function showToast(message) {
-    const toast = document.createElement("div");
-    toast.className = "toast";
-    toast.textContent = message;
-    dom.toastContainer.appendChild(toast);
-    setTimeout(() => toast.remove(), 3200);
+    Utils.showToast(dom.toastContainer, message);
   }
 
   function formatDistrictLabel(districtName, mode = state.districtDisplayLang) {
-    const info = DISTRICT_MAP.get(districtName);
-    if (!info) return districtName;
-    if (mode === "hi") return info.nameHi;
-    if (mode === "en") return info.name;
-    return `${info.name} (${info.nameHi})`;
+    return Utils.formatDistrictLabel(districtName, mode, DISTRICT_MAP, state.districtDisplayLang);
   }
 
   // Complaints scoped by active District selection ("all" or specific MP district)
@@ -1737,628 +867,49 @@
 
   /* ------------------------------------------------------------------------
      7. Custom Pure HTML5 Canvas Charts
+  /* ------------------------------------------------------------------------
+     7. Custom Pure HTML5 Canvas Charts (delegated to js/charts.js)
      ------------------------------------------------------------------------ */
-  function setupHiDPICanvas(canvas) {
-    const rect = canvas.parentElement.getBoundingClientRect();
-    const width = Math.max(rect.width, 280);
-    const height = Math.max(rect.height, 240);
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.floor(width * dpr);
-    canvas.height = Math.floor(height * dpr);
-    const ctx = canvas.getContext("2d");
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    return { ctx, width, height };
-  }
-
-  function drawRoundedBar(ctx, x, y, w, h, radius) {
-    if (h <= 0 || w <= 0) return;
-    const r = Math.min(radius, w / 2, h / 2);
-    ctx.beginPath();
-    ctx.moveTo(x, y + h);
-    ctx.lineTo(x, y + r);
-    ctx.quadraticCurveTo(x, y, x + r, y);
-    ctx.lineTo(x + w - r, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-    ctx.lineTo(x + w, y + h);
-    ctx.closePath();
-    ctx.fill();
-  }
-
   function renderCharts(scopedComplaints) {
-    drawDepartmentChart(scopedComplaints);
-    drawComparisonChart(scopedComplaints);
-  }
-
-  function drawDepartmentChart(scoped) {
-    if (dom.deptChartCard.classList.contains("hidden")) return;
-
-    const deptList =
-      state.filters.district === "all"
-        ? MP_DEPARTMENTS
-        : Array.from(new Set(scoped.map((c) => c.department)));
-    const activeDepts = deptList.length > 0 ? deptList : MP_DEPARTMENTS;
-
-    const stats = activeDepts.map((dept) => {
-      const list = scoped.filter((c) => c.department === dept);
-      return {
-        dept,
-        shortLabel: dept.split(" ")[0],
-        total: list.length,
-        resolved: list.filter((c) => c.status === "Resolved").length,
-        repeat: list.filter((c) => c.isRepeat).length
-      };
+    Charts.drawDepartmentChart({
+      deptChartCard: dom.deptChartCard,
+      deptChartCanvas: dom.deptChartCanvas,
+      deptSummaryList: dom.deptSummaryList,
+      scoped: scopedComplaints,
+      state,
+      departments: MP_DEPARTMENTS,
+      escapeHtml
     });
-
-    const { ctx, width, height } = setupHiDPICanvas(dom.deptChartCanvas);
-    ctx.clearRect(0, 0, width, height);
-
-    const pad = { top: 18, right: 16, bottom: 44, left: 34 };
-    const plotW = width - pad.left - pad.right;
-    const plotH = height - pad.top - pad.bottom;
-    const maxVal = Math.max(4, ...stats.map((s) => s.total));
-
-    ctx.font = "11px Inter, sans-serif";
-    ctx.textAlign = "right";
-    ctx.textBaseline = "middle";
-
-    for (let i = 0; i <= 4; i++) {
-      const val = Math.round((maxVal / 4) * i);
-      const y = pad.top + plotH - (i / 4) * plotH;
-      ctx.strokeStyle = "#e2e8f0";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(pad.left, y);
-      ctx.lineTo(pad.left + plotW, y);
-      ctx.stroke();
-
-      ctx.fillStyle = "#64748b";
-      ctx.fillText(String(val), pad.left - 8, y);
-    }
-
-    const groupWidth = plotW / stats.length;
-    const barW = Math.min(18, Math.max(7, (groupWidth - 18) / 3));
-    const gap = 3;
-    state.deptHitboxes = [];
-
-    stats.forEach((item, idx) => {
-      const cx = pad.left + idx * groupWidth + groupWidth / 2;
-      const startX = cx - (barW * 3 + gap * 2) / 2;
-
-      const vals = [
-        { val: item.total, color: "#2563eb" },
-        { val: item.resolved, color: "#0d9488" },
-        { val: item.repeat, color: "#ef4444" }
-      ];
-
-      if (state.filters.department === item.dept) {
-        ctx.fillStyle = "rgba(37, 99, 235, 0.08)";
-        ctx.fillRect(pad.left + idx * groupWidth + 3, pad.top, groupWidth - 6, plotH);
-      }
-
-      vals.forEach((bar, bIdx) => {
-        const barH = (bar.val / maxVal) * plotH;
-        const bx = startX + bIdx * (barW + gap);
-        const by = pad.top + plotH - barH;
-        ctx.fillStyle = bar.color;
-        drawRoundedBar(ctx, bx, by, barW, barH, 4);
-      });
-
-      ctx.fillStyle = state.filters.department === item.dept ? "#1d4ed8" : "#475569";
-      ctx.font = state.filters.department === item.dept ? "bold 11px Inter, sans-serif" : "11px Inter, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "top";
-      ctx.fillText(item.shortLabel, cx, pad.top + plotH + 10);
-
-      state.deptHitboxes.push({
-        x: pad.left + idx * groupWidth,
-        y: pad.top,
-        w: groupWidth,
-        h: plotH + 30,
-        cx,
-        item
-      });
+    Charts.drawComparisonChart({
+      districtChartCard: dom.districtChartCard,
+      districtChartCanvas: dom.districtChartCanvas,
+      top10RecurringGrid: dom.top10RecurringGrid,
+      scoped: scopedComplaints,
+      state,
+      computeAllDistrictStats,
+      formatDistrictLabel,
+      escapeHtml
     });
-
-    dom.deptSummaryList.innerHTML =
-      scoped.length === 0
-        ? '<div class="mini-stat-box"><strong>No Demo Complaints</strong><span>Register a complaint to populate department metrics.</span></div>'
-        : stats
-            .map((s) => {
-              const rate = s.total ? Math.round((s.resolved / s.total) * 100) : 0;
-              return `
-                <div class="mini-stat-box">
-                  <strong>${escapeHtml(s.dept)}</strong>
-                  <span>${s.total} total · ${rate}% resolved · ${s.repeat} repeat</span>
-                </div>
-              `;
-            })
-            .join("");
-  }
-
-  // Draws Top 10 MP Districts comparison OR Selected District's Category breakdown
-  function drawComparisonChart(scoped) {
-    if (dom.districtChartCard.classList.contains("hidden")) return;
-
-    const isAllMP = state.filters.district === "all";
-    let bars = [];
-
-    if (isAllMP) {
-      const allStats = computeAllDistrictStats();
-      bars = allStats
-        .filter((d) => d.total > 0)
-        .sort((a, b) => b.total - a.total || b.repeat - a.repeat)
-        .slice(0, 8)
-        .map((d) => ({
-          key: d.name,
-          kind: "district",
-          label: formatDistrictLabel(d.name, state.districtDisplayLang === "hi" ? "hi" : "en"),
-          fullLabel: formatDistrictLabel(d.name),
-          total: d.total,
-          repeat: d.repeat,
-          resolved: d.resolved
-        }));
-    } else {
-      const catNames = Array.from(new Set(scoped.map((c) => c.category)));
-      bars = catNames.slice(0, 8).map((cat) => {
-        const list = scoped.filter((c) => c.category === cat);
-        return {
-          key: cat,
-          kind: "category",
-          label: cat.length > 18 ? `${cat.slice(0, 16)}..` : cat,
-          fullLabel: cat,
-          total: list.length,
-          repeat: list.filter((c) => c.isRepeat).length,
-          resolved: list.filter((c) => c.status === "Resolved").length
-        };
-      });
-    }
-
-    const { ctx, width, height } = setupHiDPICanvas(dom.districtChartCanvas);
-    ctx.clearRect(0, 0, width, height);
-    state.districtHitboxes = [];
-
-    if (bars.length === 0) {
-      ctx.fillStyle = "#64748b";
-      ctx.font = "13px Inter, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("No demo complaints recorded for this district yet.", width / 2, height / 2);
-    } else {
-      const pad = { top: 12, right: 32, bottom: 26, left: 130 };
-      const plotW = Math.max(90, width - pad.left - pad.right);
-      const plotH = height - pad.top - pad.bottom;
-      const maxVal = Math.max(3, ...bars.map((b) => b.total));
-      const rowH = plotH / bars.length;
-      const barH = Math.min(20, rowH * 0.56);
-
-      ctx.font = "11px Inter, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "top";
-      for (let i = 0; i <= 4; i++) {
-        const val = Math.round((maxVal / 4) * i);
-        const x = pad.left + (i / 4) * plotW;
-        ctx.strokeStyle = "#e2e8f0";
-        ctx.beginPath();
-        ctx.moveTo(x, pad.top);
-        ctx.lineTo(x, pad.top + plotH);
-        ctx.stroke();
-
-        ctx.fillStyle = "#64748b";
-        ctx.fillText(String(val), x, pad.top + plotH + 6);
-      }
-
-      bars.forEach((item, idx) => {
-        const cy = pad.top + idx * rowH + rowH / 2;
-        const y = cy - barH / 2;
-
-        ctx.fillStyle = "#334155";
-        ctx.font = "11.5px Inter, sans-serif";
-        ctx.textAlign = "right";
-        ctx.textBaseline = "middle";
-        ctx.fillText(item.label, pad.left - 10, cy);
-
-        const totalW = (item.total / maxVal) * plotW;
-        ctx.fillStyle = "#0f294a";
-        if (totalW > 0) {
-          ctx.beginPath();
-          ctx.roundRect ? ctx.roundRect(pad.left, y, totalW, barH, 5) : ctx.rect(pad.left, y, totalW, barH);
-          ctx.fill();
-        }
-
-        const repeatW = (item.repeat / maxVal) * plotW;
-        ctx.fillStyle = "#f59e0b";
-        if (repeatW > 0) {
-          ctx.beginPath();
-          ctx.roundRect ? ctx.roundRect(pad.left, y, repeatW, barH, 5) : ctx.rect(pad.left, y, repeatW, barH);
-          ctx.fill();
-        }
-
-        ctx.fillStyle = "#475569";
-        ctx.font = "600 11px Inter, sans-serif";
-        ctx.textAlign = "left";
-        ctx.fillText(String(item.total), pad.left + totalW + 7, cy);
-
-        state.districtHitboxes.push({
-          x: pad.left,
-          y: pad.top + idx * rowH,
-          w: plotW + 24,
-          h: rowH,
-          cy,
-          item
-        });
-      });
-    }
-
-    // Subpanel: Top 10 Recurring Districts (MP mode) OR Categories in District (District mode)
-    if (isAllMP) {
-      const top10 = computeAllDistrictStats()
-        .filter((d) => d.repeat > 0)
-        .sort((a, b) => b.repeat - a.repeat || b.repeatScore - a.repeatScore || b.total - a.total)
-        .slice(0, 10);
-
-      dom.top10RecurringGrid.innerHTML = top10
-        .map((d, idx) => {
-          const share = d.total ? Math.round((d.repeat / d.total) * 100) : 0;
-          return `
-            <button class="district-pill-card" data-district-pick="${escapeHtml(d.name)}" type="button">
-              <div class="district-pill-top">
-                <span>#${idx + 1} ${escapeHtml(formatDistrictLabel(d.name))}</span>
-                <span class="badge badge-high">${d.repeat} repeat</span>
-              </div>
-              <div class="district-pill-sub">${d.total} total · ${share}% repeat · ${escapeHtml(d.topDepartment)}</div>
-            </button>
-          `;
-        })
-        .join("");
-    } else {
-      dom.top10RecurringGrid.innerHTML =
-        bars.length === 0
-          ? '<div class="mini-stat-box"><strong>No Categories Recorded</strong><span>This district has 0 demo complaints so far.</span></div>'
-          : bars
-              .map(
-                (cat) => `
-                <button class="district-pill-card" data-category-pick="${escapeHtml(cat.key)}" type="button">
-                  <div class="district-pill-top">
-                    <span>${escapeHtml(cat.fullLabel)}</span>
-                    <span class="badge ${cat.repeat > 0 ? "badge-medium" : "badge-resolved"}">${cat.total} cases</span>
-                  </div>
-                  <div class="district-pill-sub">${cat.repeat} repeat · ${cat.resolved} resolved</div>
-                </button>
-              `
-              )
-              .join("");
-    }
   }
 
   /* ------------------------------------------------------------------------
-     8. Advanced District-Wise Root Cause & Intervention Analytics
+     8. District-Wise Root Cause & Intervention Analytics (delegated to js/ai-engine.js)
      ------------------------------------------------------------------------ */
-  const NEUTRAL_HYPOTHESIS_MAP = {
-    "Water Supply": {
-      hypothesis:
-        "Possible aging valve seals, air-lock pockets, or pressure drop along tail-end distribution pipelines during peak morning draw.",
-      action:
-        "Conduct zonal pressure audit, inspect high-leakage sluice joints, and install pressure telemetry at tail-end junctions."
-    },
-    "Roads & Transport": {
-      hypothesis:
-        "Possible sub-base moisture accumulation, shoulder drainage blockage, or cold-mix patch fatigue under heavy freight axle loads.",
-      action:
-        "Clear roadside stormwater outlets and schedule durable hot-mix resurfacing on recurring high-load junction segments."
-    },
-    "Electricity & Grid": {
-      hypothesis:
-        "Possible evening peak load imbalance across 11kV feeder phases or weathered line insulators causing recurring voltage dips.",
-      action:
-        "Rebalance transformer phase distribution, inspect insulator strings, and schedule thermal preventive checks before peak hours."
-    },
-    "Sanitation & Waste": {
-      hypothesis:
-        "Possible collection route scheduling overlap, reserve vehicle shortage, or silt buildup in high-density market sewer chambers.",
-      action:
-        "Deploy standby compactor coverage for peak market beats, enable GPS checkpoint verification, and schedule periodic desilting."
-    },
-    "Healthcare Services": {
-      hypothesis:
-        "Possible static inventory reorder thresholds, seasonal demand spikes, or shift-change handover lag in emergency dispatch.",
-      action:
-        "Configure automated min-max pharmacy buffer alerts and introduce 15-minute shift overlap protocols for emergency coordination."
-    },
-    "Public Works": {
-      hypothesis:
-        "Possible maintenance tender cycle lag causing minor civil hazards (drain slabs, roofs, walkways) to remain open across inspections.",
-      action:
-        "Establish rapid-repair zonal rate contracts for minor civic safety assets within a 72-hour turnaround target."
-    },
-    "Revenue & Land Records": {
-      hypothesis:
-        "Possible verification queue bottlenecks between portal steps or limited shared survey equipment scheduling across tehsil circles.",
-      action:
-        "Enable automated 15-day SLA milestone reminders and publish weekly pooled ETS survey schedules per circle."
-    }
-  };
-
-  function computePriorityWithExplanation(totalReports, unresolvedCount, repeatThreads) {
-    if (totalReports >= 15 || (unresolvedCount >= 2 && repeatThreads >= 2)) {
-      return {
-        priority: "Critical",
-        explanation: `Critical Priority: ${totalReports} cumulative repeat reports across ${unresolvedCount} unresolved thread(s); high recurring public disruption risk (DEMO).`
-      };
-    }
-    if (totalReports >= 7 || unresolvedCount >= 1) {
-      return {
-        priority: "High",
-        explanation: `High Priority: ${totalReports} repeat reports with ${unresolvedCount} open case(s) requiring proactive preventive verification (DEMO).`
-      };
-    }
-    if (totalReports >= 3) {
-      return {
-        priority: "Medium",
-        explanation: `Medium Priority: ${totalReports} recurring filings detected; preventive scheduling advised before escalation (DEMO).`
-      };
-    }
-    return {
-      priority: "Low",
-      explanation: `Low Priority: ${totalReports} isolated/low-volume signal; routine monitoring advised (DEMO).`
-    };
-  }
-
   function computeLocalRootCauseAnalytics(scoped) {
-    const isAllMP = state.filters.district === "all";
-    const clusterBuckets = new Map();
-
-    scoped.forEach((item) => {
-      const key = `${item.district}|||${item.department}|||${item.category}`;
-      if (!clusterBuckets.has(key)) {
-        clusterBuckets.set(key, {
-          district: item.district,
-          department: item.department,
-          category: item.category,
-          items: []
-        });
-      }
-      clusterBuckets.get(key).items.push(item);
-    });
-
-    const clusters = [];
-    clusterBuckets.forEach((bucket) => {
-      const items = bucket.items;
-      const repeatItems = items.filter((c) => c.isRepeat);
-      if (repeatItems.length === 0 && items.length < 2 && scoped.length > 4) return;
-
-      const cumulativeReports = items.reduce((sum, c) => sum + Number(c.repeatCount || 1), 0);
-      const unresolved = items.filter((c) => c.status !== "Resolved");
-      const actionId = `PA::${bucket.district}::${bucket.department}::${bucket.category}`.replace(/\s+/g, "_");
-      const kb = NEUTRAL_HYPOTHESIS_MAP[bucket.department] || NEUTRAL_HYPOTHESIS_MAP["Public Works"];
-      const prio = computePriorityWithExplanation(cumulativeReports, unresolved.length, repeatItems.length);
-      const saved = state.preventiveActions[actionId] || {};
-
-      const evidence = items
-        .slice()
-        .sort((a, b) => Number(b.repeatCount || 1) - Number(a.repeatCount || 1))
-        .slice(0, 4)
-        .map((c) => ({
-          id: c.id,
-          title: c.title,
-          district: c.district,
-          status: c.status,
-          filed_date: c.filedDate,
-          repeat_count: Number(c.repeatCount || 1)
-        }));
-
-      clusters.push({
-        action_id: actionId,
-        district: bucket.district,
-        department: bucket.department,
-        category: bucket.category,
-        cluster_title: `${bucket.category} Cluster — ${formatDistrictLabel(bucket.district, "en")}`,
-        complaint_count: items.length,
-        repeat_threads: repeatItems.length,
-        cumulative_reports: cumulativeReports,
-        unresolved_count: unresolved.length,
-        hypothesis: kb.hypothesis,
-        verification_required: true,
-        disclaimer: "Possible hypothesis only — human officer verification required.",
-        supporting_evidence: evidence,
-        recommended_action: kb.action,
-        priority: prio.priority,
-        priority_explanation: prio.explanation,
-        action_status: saved.status || "Pending Review",
-        officer_name: saved.officer_name || "",
-        review_note: saved.review_note || "",
-        reviewed_at: saved.reviewed_at || ""
-      });
-    });
-
-    clusters.sort(
-      (a, b) => b.cumulative_reports - a.cumulative_reports || b.unresolved_count - a.unresolved_count || b.complaint_count - a.complaint_count
+    return AI.computeLocalRootCauseAnalytics(
+      scoped,
+      state.filters.district,
+      state.preventiveActions,
+      formatDistrictLabel
     );
-    const topClusters = clusters.slice(0, 12);
-
-    // Affected departments & services
-    const deptRollup = new Map();
-    scoped.forEach((c) => {
-      if (!deptRollup.has(c.department)) {
-        deptRollup.set(c.department, { total: 0, repeat: 0, services: {} });
-      }
-      const d = deptRollup.get(c.department);
-      d.total += 1;
-      if (c.isRepeat) d.repeat += 1;
-      d.services[c.category] = (d.services[c.category] || 0) + 1;
-    });
-
-    const affectedDepartments = Array.from(deptRollup.entries())
-      .map(([dept, stats]) => {
-        const topService = Object.entries(stats.services).sort((a, b) => b[1] - a[1])[0]?.[0] || "—";
-        return { department: dept, total: stats.total, repeat: stats.repeat, top_service: topService };
-      })
-      .sort((a, b) => b.repeat - a.repeat || b.total - a.total);
-
-    // Date-window complaint trends
-    const buckets = [
-      ["Nov 12–17", "2026-11-12", "2026-11-17"],
-      ["Nov 18–22", "2026-11-18", "2026-11-22"],
-      ["Nov 23–26", "2026-11-23", "2026-11-26"],
-      ["Nov 27–30", "2026-11-27", "2026-11-30"]
-    ];
-    const trendSeries = buckets.map(([label, startD, endD]) => {
-      const win = scoped.filter((c) => c.filedDate >= startD && c.filedDate <= endD);
-      return {
-        label,
-        total: win.length,
-        repeat: win.filter((c) => c.isRepeat).length,
-        resolved: win.filter((c) => c.status === "Resolved").length
-      };
-    });
-
-    // Before vs. After Intervention projection based on officer-reviewed actions
-    const baseline = topClusters.reduce((s, cl) => s + cl.cumulative_reports, 0) || 10;
-    const acceptedOrActive = topClusters.filter((cl) =>
-      ["Accepted", "In Implementation", "Completed"].includes(cl.action_status)
-    ).length;
-    const completedCount = topClusters.filter((cl) => cl.action_status === "Completed").length;
-    const reduction = Math.min(0.45, acceptedOrActive * 0.06 + completedCount * 0.08);
-
-    const interventionTrend = [
-      { stage: "Pre-Intervention", before_count: baseline, after_count: baseline },
-      { stage: "Early Action (+15d)", before_count: baseline, after_count: Math.max(1, Math.round(baseline * (1 - reduction * 0.55))) },
-      { stage: "Post-Intervention (+30d)", before_count: baseline, after_count: Math.max(1, Math.round(baseline * (1 - reduction))) }
-    ];
-
-    const statuses = ["Pending Review", "Accepted", "In Implementation", "Completed", "Rejected"];
-    const actionStatusCounts = {};
-    statuses.forEach((st) => {
-      actionStatusCounts[st] = topClusters.filter((cl) => cl.action_status === st).length;
-    });
-
-    return {
-      scope: isAllMP ? "All Madhya Pradesh (55 Districts)" : state.filters.district,
-      is_demo_data: true,
-      clusters: topClusters,
-      affected_departments: affectedDepartments,
-      trend_series: trendSeries,
-      intervention_trend: interventionTrend,
-      action_status_counts: actionStatusCounts
-    };
   }
 
   function drawComplaintTrendChart(trendSeries) {
-    if (!dom.rcTrendCanvas || dom.aiSection.classList.contains("hidden")) return;
-    const { ctx, width, height } = setupHiDPICanvas(dom.rcTrendCanvas);
-    ctx.clearRect(0, 0, width, height);
-
-    const pad = { top: 16, right: 18, bottom: 32, left: 32 };
-    const plotW = width - pad.left - pad.right;
-    const plotH = height - pad.top - pad.bottom;
-    const maxVal = Math.max(4, ...trendSeries.map((d) => d.total));
-
-    ctx.font = "11px Inter, sans-serif";
-    ctx.textAlign = "right";
-    ctx.textBaseline = "middle";
-    for (let i = 0; i <= 4; i++) {
-      const val = Math.round((maxVal / 4) * i);
-      const y = pad.top + plotH - (i / 4) * plotH;
-      ctx.strokeStyle = "#e2e8f0";
-      ctx.beginPath();
-      ctx.moveTo(pad.left, y);
-      ctx.lineTo(pad.left + plotW, y);
-      ctx.stroke();
-      ctx.fillStyle = "#64748b";
-      ctx.fillText(String(val), pad.left - 8, y);
-    }
-
-    const stepX = trendSeries.length > 1 ? plotW / (trendSeries.length - 1) : plotW / 2;
-    const seriesList = [
-      { key: "total", color: "#2563eb" },
-      { key: "repeat", color: "#ef4444" },
-      { key: "resolved", color: "#0d9488" }
-    ];
-
-    seriesList.forEach((s) => {
-      ctx.strokeStyle = s.color;
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      trendSeries.forEach((pt, idx) => {
-        const x = trendSeries.length > 1 ? pad.left + idx * stepX : pad.left + plotW / 2;
-        const y = pad.top + plotH - (pt[s.key] / maxVal) * plotH;
-        if (idx === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.stroke();
-
-      trendSeries.forEach((pt, idx) => {
-        const x = trendSeries.length > 1 ? pad.left + idx * stepX : pad.left + plotW / 2;
-        const y = pad.top + plotH - (pt[s.key] / maxVal) * plotH;
-        ctx.fillStyle = s.color;
-        ctx.beginPath();
-        ctx.arc(x, y, 4, 0, Math.PI * 2);
-        ctx.fill();
-      });
-    });
-
-    ctx.fillStyle = "#475569";
-    ctx.font = "11px Inter, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    trendSeries.forEach((pt, idx) => {
-      const x = trendSeries.length > 1 ? pad.left + idx * stepX : pad.left + plotW / 2;
-      ctx.fillText(pt.label, x, pad.top + plotH + 9);
-    });
+    Charts.drawComplaintTrendChart(dom.rcTrendCanvas, dom.aiSection, trendSeries);
   }
 
   function drawInterventionTrendChart(interventionTrend) {
-    if (!dom.interventionTrendCanvas || dom.aiSection.classList.contains("hidden")) return;
-    const { ctx, width, height } = setupHiDPICanvas(dom.interventionTrendCanvas);
-    ctx.clearRect(0, 0, width, height);
-
-    const pad = { top: 18, right: 18, bottom: 34, left: 36 };
-    const plotW = width - pad.left - pad.right;
-    const plotH = height - pad.top - pad.bottom;
-    const maxVal = Math.max(5, ...interventionTrend.map((d) => Math.max(d.before_count, d.after_count)));
-
-    ctx.font = "11px Inter, sans-serif";
-    ctx.textAlign = "right";
-    ctx.textBaseline = "middle";
-    for (let i = 0; i <= 4; i++) {
-      const val = Math.round((maxVal / 4) * i);
-      const y = pad.top + plotH - (i / 4) * plotH;
-      ctx.strokeStyle = "#e2e8f0";
-      ctx.beginPath();
-      ctx.moveTo(pad.left, y);
-      ctx.lineTo(pad.left + plotW, y);
-      ctx.stroke();
-      ctx.fillStyle = "#64748b";
-      ctx.fillText(String(val), pad.left - 8, y);
-    }
-
-    const groupW = plotW / interventionTrend.length;
-    const barW = Math.min(26, Math.max(12, (groupW - 24) / 2));
-    const gap = 6;
-
-    interventionTrend.forEach((pt, idx) => {
-      const cx = pad.left + idx * groupW + groupW / 2;
-      const startX = cx - (barW * 2 + gap) / 2;
-
-      const beforeH = (pt.before_count / maxVal) * plotH;
-      ctx.fillStyle = "#0f294a";
-      drawRoundedBar(ctx, startX, pad.top + plotH - beforeH, barW, beforeH, 4);
-
-      const afterH = (pt.after_count / maxVal) * plotH;
-      ctx.fillStyle = "#0d9488";
-      drawRoundedBar(ctx, startX + barW + gap, pad.top + plotH - afterH, barW, afterH, 4);
-
-      ctx.fillStyle = "#334155";
-      ctx.font = "600 10.5px Inter, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "bottom";
-      ctx.fillText(String(pt.before_count), startX + barW / 2, pad.top + plotH - beforeH - 2);
-      ctx.fillText(String(pt.after_count), startX + barW + gap + barW / 2, pad.top + plotH - afterH - 2);
-
-      ctx.fillStyle = "#475569";
-      ctx.font = "11px Inter, sans-serif";
-      ctx.textBaseline = "top";
-      ctx.fillText(pt.stage, cx, pad.top + plotH + 9);
-    });
+    Charts.drawInterventionTrendChart(dom.interventionTrendCanvas, dom.aiSection, interventionTrend);
   }
 
   function actionStatusBadgeClass(status) {
@@ -2823,172 +1374,8 @@
   /* ------------------------------------------------------------------------
      11. Inspection Modal, Bilingual AI Analysis & Form Validation
      ------------------------------------------------------------------------ */
-  const LOCAL_AI_PROFILES = {
-    "Water Supply": {
-      terms: ["water", "pipeline", "pressure", "leak", "leakage", "borewell", "handpump", "turbidity", "valve", "पानी", "पेयजल", "जल", "पाइपलाइन", "लीकेज", "दबाव", "हैंडपंप", "बोरवेल"],
-      categories: {
-        "Pipeline & Supply": ["pipeline", "pressure", "supply", "पाइपलाइन", "दबाव", "आपूर्ति", "पेयजल"],
-        "Water Quality": ["quality", "turbidity", "chlorine", "odor", "गुणवत्ता", "गंदा"],
-        "Leakage Control": ["leak", "leakage", "valve", "joint", "लीकेज", "रिसाव", "वाल्व"],
-        "Handpump & Borewell": ["handpump", "borewell", "cylinder", "हैंडपंप", "बोरवेल"]
-      }
-    },
-    "Roads & Transport": {
-      terms: ["road", "pothole", "traffic", "signal", "junction", "bypass", "highway", "culvert", "सड़क", "गड्ढे", "यातायात", "सिग्नल", "जाम", "बाईपास", "धंसने"],
-      categories: {
-        "Road Surface Damage": ["pothole", "surface", "rutting", "गड्ढे", "सड़क", "धंसने"],
-        "Signal Maintenance": ["signal", "traffic", "timer", "सिग्नल", "यातायात"],
-        "Road Safety": ["safety", "marking", "breaker", "सुरक्षा"],
-        "Rural Connectivity": ["rural", "panchayat", "culvert", "ग्रामीण"]
-      }
-    },
-    "Electricity & Grid": {
-      terms: ["electricity", "power", "voltage", "fluctuation", "transformer", "feeder", "tripping", "outage", "streetlight", "11kv", "बिजली", "विद्युत", "कटौती", "वोल्टेज", "ट्रांसफार्मर", "फीडर", "स्ट्रीटलाइट"],
-      categories: {
-        "Feeder Load": ["voltage", "fluctuation", "load", "वोल्टेज", "फीडर"],
-        "Grid Reliability": ["outage", "tripping", "power", "कटौती", "बिजली"],
-        "Public Lighting": ["streetlight", "led", "dark", "स्ट्रीटलाइट"],
-        "Transformer Fault": ["transformer", "11kv", "ट्रांसफार्मर"]
-      }
-    },
-    "Sanitation & Waste": {
-      terms: ["garbage", "waste", "bin", "compactor", "sewer", "sewage", "drain", "cleaning", "overflow", "dumping", "कचरा", "स्वच्छता", "सीवर", "नाली", "नाले", "गंदगी", "डस्टबिन", "ओवरफ्लो", "सफाई"],
-      categories: {
-        "Solid Waste Pickup": ["garbage", "waste", "bin", "pickup", "कचरा", "उठाव", "डस्टबिन"],
-        "Sewer Maintenance": ["sewer", "sewage", "chamber", "overflow", "सीवर", "चैंबर", "ओवरफ्लो"],
-        "Drain Cleaning": ["drain", "silted", "desilting", "नाली", "नाले", "सफाई"],
-        "Waste Compliance": ["dumping", "burning", "डंपिंग", "गंदगी"]
-      }
-    },
-    "Healthcare Services": {
-      terms: ["hospital", "clinic", "medicine", "pharmacy", "stockout", "ambulance", "emergency", "lab", "diagnostic", "opd", "अस्पताल", "स्वास्थ्य", "दवा", "एंबुलेंस", "जननी", "लैब", "रिपोर्ट"],
-      categories: {
-        "Pharmacy Inventory": ["medicine", "pharmacy", "stockout", "दवा"],
-        "Emergency Response": ["ambulance", "emergency", "एंबुलेंस", "जननी"],
-        "Clinic Operations": ["clinic", "opd", "queue", "क्लीनिक"],
-        "Diagnostic Services": ["lab", "diagnostic", "report", "लैब", "रिपोर्ट"]
-      }
-    },
-    "Public Works": {
-      terms: ["slab", "cover", "footpath", "paving", "tiles", "building", "roof", "school", "repair", "नाला", "स्लैब", "फुटपाथ", "विद्यालय", "भवन", "छत", "मरम्मत"],
-      categories: {
-        "Drainage Safety": ["slab", "cover", "स्लैब", "नाला"],
-        "Civic Infrastructure": ["building", "hall", "भवन"],
-        "Pedestrian Paths": ["footpath", "tiles", "paver", "फुटपाथ"],
-        "School & Building Repair": ["school", "roof", "विद्यालय", "छत"]
-      }
-    },
-    "Revenue & Land Records": {
-      terms: ["land", "mutation", "khasra", "certificate", "boundary", "demarcation", "tehsil", "portal", "राजस्व", "खसरा", "नामांतरण", "सीमांकन", "प्रमाण", "तहसील"],
-      categories: {
-        "Land Mutation Delay": ["mutation", "नामांतरण"],
-        "Khasra Correction": ["khasra", "खसरा", "अभिलेख"],
-        "Certificate Issuance": ["certificate", "प्रमाण", "पत्र"],
-        "Boundary Demarcation": ["boundary", "demarcation", "सीमांकन"]
-      }
-    }
-  };
-
-  function localDemoFallbackAnalysis(text, district = null, excludeId = null) {
-    const cleaned = text.trim();
-    const hasHi = /[\u0900-\u097F]/.test(cleaned);
-    const hasEn = /[A-Za-z]/.test(cleaned);
-    const detectedLang = hasHi && hasEn ? "Hindi + English (Mixed)" : hasHi ? "Hindi" : "English";
-
-    const stop = new Set(["the", "and", "for", "with", "from", "this", "that", "in", "on", "of", "to", "is", "are", "demo", "data", "में", "के", "का", "की", "से", "को", "पर", "है", "हैं", "और", "यह", "समस्या", "शिकायत"]);
-    const tokens = (cleaned.toLowerCase().match(/[\u0900-\u097F]+|[a-z0-9]+/g) || []).filter(
-      (t) => t.length >= 2 && !stop.has(t)
-    );
-    const tokenSet = new Set(tokens);
-    const keywords = Array.from(tokenSet).slice(0, 6);
-
-    const candidates = Object.entries(LOCAL_AI_PROFILES).map(([dept, prof]) => {
-      const matched = prof.terms.filter((t) => tokenSet.has(t) || cleaned.toLowerCase().includes(t));
-      const conf = Number(Math.min(0.92, matched.length * 0.24).toFixed(2));
-      return { department: dept, confidence: conf, matched_terms: matched.slice(0, 5) };
-    });
-    candidates.sort((a, b) => b.confidence - a.confidence);
-    const top = candidates[0];
-    const second = candidates[1] || { confidence: 0 };
-
-    const catMap = LOCAL_AI_PROFILES[top.department].categories;
-    let bestCat = Object.keys(catMap)[0];
-    let bestCatHits = [];
-    Object.entries(catMap).forEach(([cat, terms]) => {
-      const hits = terms.filter((t) => tokenSet.has(t) || cleaned.toLowerCase().includes(t));
-      if (hits.length > bestCatHits.length) {
-        bestCatHits = hits;
-        bestCat = cat;
-      }
-    });
-
-    const similar = state.complaints
-      .filter((c) => !(excludeId && c.id === excludeId))
-      .map((c) => {
-        const docTokens = new Set(
-          (`${c.title} ${c.description}`.toLowerCase().match(/[\u0900-\u097F]+|[a-z0-9]+/g) || []).filter(
-            (t) => t.length >= 2 && !stop.has(t)
-          )
-        );
-        const overlap = keywords.filter((k) => docTokens.has(k));
-        const denom = Math.sqrt((tokenSet.size || 1) * (docTokens.size || 1));
-        const score = Number(Math.min(1, overlap.length / denom).toFixed(3));
-        return {
-          id: c.id,
-          title: c.title,
-          district: c.district,
-          department: c.department,
-          category: c.category,
-          status: c.status,
-          similarity_score: score,
-          same_district: Boolean(district && district !== "all" && c.district === district),
-          overlapping_keywords: overlap
-        };
-      })
-      .filter((s) => s.similarity_score >= 0.14 || s.overlapping_keywords.length >= 2)
-      .sort((a, b) => b.similarity_score - a.similarity_score)
-      .slice(0, 3);
-
-    const lowConf = top.confidence < 0.55 || (top.confidence - second.confidence < 0.08 && second.confidence > 0.2);
-    const leadSentence = cleaned.replace(/^DEMO\s*DATA\s*:?\s*/i, "").split(/[।\.\n]+/)[0].trim();
-    const shortLead = leadSentence.length > 105 ? `${leadSentence.slice(0, 102)}...` : leadSentence;
-
-    return {
-      detected_language: detectedLang,
-      suggested_department: top.department,
-      department_confidence: top.confidence,
-      suggested_category: bestCat,
-      category_confidence: Number(Math.min(0.9, Math.max(0.32, top.confidence * 0.85)).toFixed(2)),
-      keywords,
-      summary: `[${top.department} · ${bestCat}${district && district !== "all" ? ` in ${district}` : ""}] ${shortLead}`,
-      similar_complaints: similar,
-      department_candidates: candidates.slice(0, 3),
-      explainability: [
-        top.matched_terms.length > 0
-          ? `Matched domain keywords for ${top.department}: ${top.matched_terms.join(", ")}.`
-          : `No strong domain keywords matched; low-confidence fallback guess.`,
-        bestCatHits.length > 0
-          ? `Category '${bestCat}' matched terms: ${bestCatHits.join(", ")}.`
-          : `Defaulted to primary category '${bestCat}'.`,
-        similar.length > 0
-          ? `Found ${similar.length} similar demo complaint(s) (top score: ${Math.round(similar[0].similarity_score * 100)}%).`
-          : "No closely matching complaints exceeded the similarity threshold."
-      ],
-      needs_human_review: lowConf,
-      review_reason: lowConf
-        ? "Low confidence or ambiguous domain match — human officer review recommended."
-        : "Confidence meets demo triage threshold.",
-      model_info: {
-        engine: "Browser Lexical Cosine Demo Engine (Client-Side Only)",
-        is_demo_prototype: true,
-        limitations:
-          "Runs 100% client-side in your browser using bilingual keyword + cosine similarity matching (DEMO DATA only, not a trained ML model or external API)."
-      }
-    };
-  }
-
   function runComplaintAiAnalysis(description, district = null, excludeId = null) {
-    return localDemoFallbackAnalysis(description, district, excludeId);
+    return AI.analyzeComplaintLocally(description, state.complaints, district, excludeId);
   }
 
   function renderAiAnalysisHtml(analysis) {
@@ -3007,14 +1394,14 @@
               <div class="similarity-row">
                 <div>
                   <strong>${escapeHtml(s.id)}</strong> · ${escapeHtml(s.district)} (${escapeHtml(s.department)})
-                  <div style="font-size:0.76rem;color:#475569;">${escapeHtml(s.title)}</div>
+                  <div class="ai-sim-title">${escapeHtml(s.title)}</div>
                 </div>
                 <span class="pill-tag pill-blue">${Math.round((s.similarity_score || 0) * 100)}% similar</span>
               </div>
             `
             )
             .join("")
-        : '<p style="margin:0;">No closely matching similar complaints found in current demo records.</p>';
+        : '<p class="ai-note-zero">No closely matching similar complaints found in current demo records.</p>';
 
     const reviewBanner = analysis.needs_human_review
       ? `<div class="review-warning-box"><strong>Needs Human Review:</strong> ${escapeHtml(analysis.review_reason)}</div>`
@@ -3034,11 +1421,11 @@
       <div><strong>Short Summary:</strong> ${escapeHtml(analysis.summary)}</div>
       <div>
         <strong>Extracted Keywords:</strong>
-        <div class="keyword-chips" style="margin-top:4px;">${kwHtml}</div>
+        <div class="keyword-chips ai-chips-mt">${kwHtml}</div>
       </div>
       <div>
         <strong>Similar Complaints Detected:</strong>
-        <div class="similarity-list" style="margin-top:4px;">${simHtml}</div>
+        <div class="similarity-list ai-chips-mt">${simHtml}</div>
       </div>
       <div>
         <strong>Why This Prediction (Explainability):</strong>
@@ -3074,7 +1461,7 @@
              ${record.officerActions
                .map(
                  (a) =>
-                   `<p style="margin-bottom:6px;"><strong>${escapeHtml(a.action_type)}</strong> (${escapeHtml(a.officer_role)}): ${escapeHtml(a.action_note)}</p>`
+                   `<p class="ai-detail-action"><strong>${escapeHtml(a.action_type)}</strong> (${escapeHtml(a.officer_role)}): ${escapeHtml(a.action_note)}</p>`
                )
                .join("")}
            </div>`
@@ -3118,8 +1505,8 @@
       </div>
 
       <div class="detail-box">
-        <div class="title-row" style="margin-bottom:8px;">
-          <h4 style="margin:0;">Explainable AI NLP Analysis</h4>
+        <div class="title-row ai-modal-row">
+          <h4 class="ai-note-zero">Explainable AI NLP Analysis</h4>
           <span class="badge ${aiAnalysis.needs_human_review ? "badge-medium" : "badge-resolved"}">
             ${aiAnalysis.needs_human_review ? "Needs Human Review" : "Auto-Triage Ready"}
           </span>
@@ -3144,21 +1531,7 @@
   }
 
   function generateUniqueComplaintId() {
-    const existingIds = new Set(state.complaints.map((c) => c.id));
-    const yearSuffix = String(new Date().getFullYear()).slice(-2);
-    let candidate = "";
-    let guard = 0;
-
-    do {
-      const rand = Math.floor(1000 + Math.random() * 9000);
-      candidate = `NIV-MP-${yearSuffix}-${rand}`;
-      guard += 1;
-    } while (existingIds.has(candidate) && guard < 120);
-
-    if (existingIds.has(candidate)) {
-      candidate = `NIV-MP-${Date.now().toString().slice(-6)}`;
-    }
-    return candidate;
+    return Utils.generateUniqueComplaintId(state.complaints);
   }
 
   function setFieldError(fieldEl, errorElId, message) {
@@ -3350,68 +1723,11 @@
   }
 
   /* ------------------------------------------------------------------------
-     12. CSV Export & Reset
+  /* ------------------------------------------------------------------------
+     12. CSV Export & Reset (delegated to js/utils.js & js/storage.js)
      ------------------------------------------------------------------------ */
   function exportFilteredCsv() {
-    const rows = getFilteredComplaints();
-    if (rows.length === 0) {
-      showToast("No matching demo records to export.");
-      return;
-    }
-
-    const headers = [
-      "ID",
-      "State",
-      "District (MP)",
-      "Department",
-      "Category",
-      "Citizen Name / Alias",
-      "Contact (Masked)",
-      "Language",
-      "Status",
-      "Priority",
-      "Repeat Flag",
-      "Repeat Count",
-      "Filed Date",
-      "Description (DEMO DATA)"
-    ];
-
-    const csvEscape = (val) => `"${String(val).replace(/"/g, '""')}"`;
-    const lines = [headers.map(csvEscape).join(",")];
-
-    rows.forEach((r) => {
-      lines.push(
-        [
-          r.id,
-          r.state,
-          formatDistrictLabel(r.district),
-          r.department,
-          r.category,
-          r.citizenAlias,
-          r.maskedContact || "Not Provided",
-          r.language,
-          r.status,
-          r.priority,
-          r.isRepeat ? "Repeat" : "First Report",
-          r.repeatCount,
-          r.filedDate,
-          r.description
-        ]
-          .map(csvEscape)
-          .join(",")
-      );
-    });
-
-    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "nivaran-ai-mp-demo-complaints.csv";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-    showToast(`Exported ${rows.length} MP demo records to CSV.`);
+    Utils.exportComplaintsCsv(getFilteredComplaints(), formatDistrictLabel, showToast);
   }
 
   function resetAllFilters(shouldRender = true) {
@@ -3439,22 +1755,17 @@
   }
 
   function resetDemoDataset() {
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-      localStorage.removeItem(ACTIONS_STORAGE_KEY);
-    } catch (_err) {
-      // Ignore storage error
-    }
-
-    state.complaints = loadComplaintsFromStorage();
-    state.notifications = structuredClone(INITIAL_NOTIFICATIONS);
+    Storage.clearDemoStorage();
+    state.complaints = Storage.loadComplaintsFromStorage(CONFIG, DISTRICT_MAP, () =>
+      DemoData.buildComplete55DistrictSeed(CONFIG, normalizeComplaint)
+    );
+    state.notifications = structuredClone(DemoData.INITIAL_NOTIFICATIONS);
     state.preventiveActions = {};
     dom.regSuccessBanner.classList.add("hidden");
     resetRegistrationForm();
     resetAllFilters();
     showToast("Madhya Pradesh demo dataset restored.");
   }
-
   /* ------------------------------------------------------------------------
      13. Event Listeners
      ------------------------------------------------------------------------ */

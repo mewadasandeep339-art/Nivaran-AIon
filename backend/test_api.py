@@ -48,6 +48,18 @@ def test_health_and_55_districts(client: TestClient) -> None:
     health = client.get("/api/health")
     assert health.status_code == 200
     assert health.json()["districts_configured"] == 55
+    assert health.headers.get("x-content-type-options") == "nosniff"
+    assert health.headers.get("x-frame-options") == "DENY"
+
+    preflight = client.options(
+        "/api/health",
+        headers={
+            "Origin": "https://nivaran-aion.vercel.app",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert preflight.status_code == 200
+    assert preflight.headers.get("access-control-allow-origin") == "https://nivaran-aion.vercel.app"
 
     districts = client.get("/api/districts")
     assert districts.status_code == 200
