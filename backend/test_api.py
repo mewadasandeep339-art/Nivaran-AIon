@@ -12,18 +12,20 @@ import pytest
 from fastapi.testclient import TestClient
 
 try:
-    from backend import database, main
+    from backend import database, main, security
 except ImportError:
     import database
     import main
+    import security
 
 
 @pytest.fixture()
 def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """Use an isolated temporary SQLite database for each test run."""
+    """Use an isolated temporary SQLite database and fresh rate limiter for each test run."""
     temp_db = tmp_path / "test_nivaran.db"
     monkeypatch.setattr(database, "DB_PATH", temp_db)
     monkeypatch.setattr(main, "DB_PATH", temp_db)
+    security.rate_limiter.reset()
     database.init_db(temp_db, force_reset=True)
     with TestClient(main.app) as test_client:
         yield test_client
@@ -216,5 +218,51 @@ def test_root_cause_analytics_and_officer_review(client: TestClient) -> None:
     updated_rc = client.get("/api/root-causes", params={"district": "Bhopal"}).json()
     assert updated_rc["action_status_counts"]["Accepted"] >= 1
     assert updated_rc["intervention_trend"][-1]["after_count"] <= updated_rc["intervention_trend"][0]["before_count"]
+
+
+def test_security_validation_cors_and_rate_limiting(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Untrusted CORS origin must not receive access-control-allow-origin
+    untrusted = client.options(
+        "/api/health",
+        headers={
+            "Origin": "https://untrusted-origin.example.com",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert untrusted.headers.get("access-control-allow-origin") is None
+
+    # SQL LIKE wildcard search escaping should not return every row for literal '%'
+    wildcard_search = client.get("/api/complaints", params={"search": "%"})
+    assert wildcard_search.status_code == 200
+    assert len(wildcard_search.json()) == 0
+
+    # Category mismatch and invalid complaint ID format must return 422
+    bad_category = client.post(
+        "/api/complaints",
+        json={
+            "state": "Madhya Pradesh",
+            "district": "Indore",
+            "department": "Water Supply",
+            "category": "Transformer Fault",
+            "description": "Valid description length for category mismatch validation test.",
+            "language": "English",
+            "filed_date": date.today().isoformat(),
+        },
+    )
+    assert bad_category.status_code == 422
+    assert client.get("/api/complaints/invalid$id!").status_code == 422
+
+    # Rate limit enforcement on AI endpoint
+    monkeypatch.setattr(security.rate_limiter, "max_requests", 2)
+    security.rate_limiter.reset()
+    payload = {"description": "Low water supply pressure in Kolar Road pipeline."}
+    assert client.post("/api/ai/analyze", json=payload).status_code == 200
+    assert client.post("/api/ai/analyze", json=payload).status_code == 200
+    blocked = client.post("/api/ai/analyze", json=payload)
+    assert blocked.status_code == 429
+    assert blocked.headers.get("retry-after") is not None
+
 
 

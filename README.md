@@ -32,8 +32,9 @@ Nivaran AI is an AI-powered public grievance analytics and decision-support prot
 |  - public/index.html   : Blue & White GovTech Dashboard & Portal        |
 |  - public/style.css    : Responsive layout (Desktop / Tablet / Mobile)  |
 |  - public/mp-config.js : Centralized 55-District MP Config (EN + HI)    |
-|  - public/js/          : utils, demo-data, storage, ai-engine, charts   |
-|  - public/script.js    : Main controller, filters, modals & event loop  |
+|  - public/js/          : utils, demo-data, storage, ai-engine, charts,  |
+|                          directory, complaints                          |
+|  - public/script.js    : Main controller, KPIs, view & event wiring     |
 +-----------------------------------+-----------------------------------+
                                     | REST / JSON (fetch)
                                     | (Automatic localStorage fallback if offline)
@@ -128,9 +129,9 @@ pytest backend/test_api.py -v
 ```
 
 ### Option C: Deploy on Vercel (Frontend-Only Static Site)
-- All frontend files (`index.html`, `style.css`, `script.js`, `mp-config.js`) live in `public/`.
-- Root `vercel.json` sets `"framework": null`, `"buildCommand": null`, `"installCommand": null`, and `"outputDirectory": "public"`, while `.vercelignore` excludes `backend/` so Vercel deploys `public/` cleanly as a standalone static site with zero backend/FastAPI errors.
-- All grievance registration, filtering, charts, bilingual demo NLP analysis, root-cause clustering, and officer review actions run 100% client-side using browser `localStorage`.
+- All frontend files (`index.html`, `style.css`, `script.js`, `mp-config.js`, and `js/*`) live in `public/`.
+- Root `vercel.json` configures `"framework": null`, `"buildCommand": null`, `"installCommand": null`, `"outputDirectory": "public"`, and strict HTTP security headers (`Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`), while `.vercelignore` excludes `backend/`.
+- Environment variables for local/API runs are documented in `.env.example` (`ALLOWED_ORIGINS`, `NIVARAN_DB_PATH`, `RATE_LIMIT_MAX_REQUESTS`, `RATE_LIMIT_WINDOW_SECONDS`). Never commit `.env` files or secrets.
 
 ---
 

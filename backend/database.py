@@ -14,13 +14,14 @@ Note: All pre-loaded data is fictional DEMO DATA for hackathon testing.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 import json
 import os
 import sqlite3
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
 
 LOCAL_DB_PATH = Path(__file__).resolve().parent / "nivaran_ai.db"
 
@@ -47,7 +48,7 @@ DB_PATH = resolve_db_path()
 _INITIALIZED_PATHS: set[str] = set()
 
 # All 55 Madhya Pradesh Districts (English + Hindi + Administrative Division)
-MP_DISTRICTS: list[dict[str, Any]] = [
+MP_DISTRICTS: list[dict[str, int | str]] = [
     {"id": 1, "name": "Agar Malwa", "name_hi": "आगर मालवा", "division": "Ujjain"},
     {"id": 2, "name": "Alirajpur", "name_hi": "अलीराजपुर", "division": "Indore"},
     {"id": 3, "name": "Anuppur", "name_hi": "अनूपपुर", "division": "Shahdol"},
@@ -105,7 +106,7 @@ MP_DISTRICTS: list[dict[str, Any]] = [
     {"id": 55, "name": "Vidisha", "name_hi": "विदिशा", "division": "Bhopal"},
 ]
 
-MP_DEPARTMENTS: list[dict[str, Any]] = [
+MP_DEPARTMENTS: list[dict[str, str | list[str]]] = [
     {
         "name": "Water Supply",
         "name_hi": "जल प्रदाय",
@@ -159,13 +160,18 @@ def _open_raw_connection(db_path: Path | str = DB_PATH) -> sqlite3.Connection:
     return conn
 
 
-def get_connection(db_path: Path | str = DB_PATH) -> sqlite3.Connection:
-    """Open a SQLite connection and ensure schema/seed exist on serverless cold starts."""
+@contextmanager
+def get_connection(db_path: Path | str = DB_PATH) -> Iterator[sqlite3.Connection]:
+    """Open and cleanly close a SQLite connection with lazy serverless initialization."""
     target = Path(db_path)
     key = str(target.resolve()) if target.exists() else str(target)
     if key not in _INITIALIZED_PATHS or not target.exists():
         init_db(target)
-    return _open_raw_connection(target)
+    conn = _open_raw_connection(target)
+    try:
+        yield conn
+    finally:
+        conn.close()
 
 
 def create_tables(conn: sqlite3.Connection) -> None:
@@ -262,7 +268,7 @@ def seed_reference_tables(conn: sqlite3.Connection) -> None:
         )
 
 
-def _build_demo_complaints() -> list[dict[str, Any]]:
+def _build_demo_complaints() -> list[dict[str, str | int | bool]]:
     """Generate fictional DEMO DATA records covering all 55 Madhya Pradesh districts."""
     featured = [
         {

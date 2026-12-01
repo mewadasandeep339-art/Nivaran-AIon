@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <a href="#dashboardMain" class="skip-link">Skip to main dashboard</a>
   <!-- Prominent Demo Data & Non-Affiliation Notice -->
   <div class="demo-banner" role="region" aria-label="Demo Data Notice">
     <span class="demo-badge">DEMO DATA</span>
@@ -142,7 +143,7 @@
       <!-- Top Header -->
       <header class="topbar">
         <div class="topbar-left">
-          <button id="mobileMenuBtn" class="icon-btn mobile-only" aria-label="Open navigation menu" type="button">
+          <button id="mobileMenuBtn" class="icon-btn mobile-only" aria-label="Open navigation menu" aria-expanded="false" aria-controls="sidebar" type="button">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <line x1="3" y1="6" x2="21" y2="6" />
               <line x1="3" y1="12" x2="21" y2="12" />
@@ -291,7 +292,7 @@
             All Madhya Pradesh
           </button>
         </div>
-        <div id="activeFilterSummary" class="filter-summary">
+        <div id="activeFilterSummary" class="filter-summary" aria-live="polite">
           Showing All Madhya Pradesh demo records
         </div>
       </section>
@@ -385,7 +386,7 @@
               <span class="legend-item"><i class="swatch swatch-coral"></i>Repeat</span>
             </div>
             <div class="chart-container">
-              <canvas id="deptChartCanvas" aria-label="Department-wise complaint bar chart"></canvas>
+              <canvas id="deptChartCanvas" role="img" aria-label="Department-wise complaint bar chart"></canvas>
               <div id="deptChartTooltip" class="chart-tooltip" role="status" aria-hidden="true"></div>
             </div>
             <div id="deptSummaryList" class="mini-breakdown"></div>
@@ -405,7 +406,7 @@
               <span class="legend-item"><i class="swatch swatch-amber"></i>Repeat Issues</span>
             </div>
             <div class="chart-container">
-              <canvas id="districtChartCanvas" aria-label="Madhya Pradesh district comparison chart"></canvas>
+              <canvas id="districtChartCanvas" role="img" aria-label="Madhya Pradesh district comparison chart"></canvas>
               <div id="districtChartTooltip" class="chart-tooltip" role="status" aria-hidden="true"></div>
             </div>
             <div class="subpanel-block">
@@ -536,7 +537,7 @@
                 <span class="legend-item"><i class="swatch swatch-teal"></i>Resolved</span>
               </div>
               <div class="chart-container chart-container-sm">
-                <canvas id="rcTrendCanvas" aria-label="Complaint trend chart"></canvas>
+                <canvas id="rcTrendCanvas" role="img" aria-label="Complaint trend chart"></canvas>
               </div>
               <div id="rcAffectedDeptsChips" class="affected-depts-row"></div>
             </article>
@@ -554,7 +555,7 @@
                 <span class="legend-item"><i class="swatch swatch-teal"></i>After Accepted Actions</span>
               </div>
               <div class="chart-container chart-container-sm">
-                <canvas id="interventionTrendCanvas" aria-label="Before and after intervention trend chart"></canvas>
+                <canvas id="interventionTrendCanvas" role="img" aria-label="Before and after intervention trend chart"></canvas>
               </div>
               <div id="actionStatusTracker" class="action-tracker-bar"></div>
             </article>
@@ -825,7 +826,7 @@
               <div>
                 <div class="title-row">
                   <h2 id="complaintsTableTitle" class="card-title">Recent Complaints Registry</h2>
-                  <span id="tableCountBadge" class="pill-tag pill-blue">0 records</span>
+                  <span id="tableCountBadge" class="pill-tag pill-blue" aria-live="polite">0 records</span>
                 </div>
                 <p class="card-subtitle">Fictional MP demo grievances — click Inspect to view details or update status</p>
               </div>
@@ -914,7 +915,7 @@
   </div>
 
   <!-- Complaint Inspection Modal -->
-  <div id="complaintDetailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="detailModalTitle">
+  <div id="complaintDetailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="detailModalTitle">
     <div class="modal-card">
       <div class="modal-header">
         <div>
@@ -959,6 +960,8 @@
   <script src="js/storage.js"></script>
   <script src="js/ai-engine.js"></script>
   <script src="js/charts.js"></script>
+  <script src="js/directory.js"></script>
+  <script src="js/complaints.js"></script>
   <script src="script.js"></script>
 </body>
 </html>

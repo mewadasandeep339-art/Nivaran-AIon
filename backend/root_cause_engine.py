@@ -116,167 +116,138 @@ def _compute_priority(total_reports: int, unresolved_count: int, repeat_threads:
     )
 
 
-def analyze_root_causes(
-    complaints: list[dict[str, Any]],
-    saved_actions: dict[str, dict[str, Any]] | None = None,
-    district: str | None = None,
-) -> dict[str, Any]:
-    """Run district-wise or state-wide root cause & intervention analytics."""
-    saved_map = saved_actions or {}
-    scope_district = None if not district or district == "all" else district.strip()
-    scoped = (
-        [c for c in complaints if c.get("district") == scope_district]
-        if scope_district
-        else list(complaints)
-    )
-
-    # 1. Group similar complaints into clusters by (district, department, category)
-    cluster_buckets: dict[tuple[str, str, str], list[dict[str, Any]]] = defaultdict(list)
+def _build_complaint_clusters(
+    scoped: list[dict[str, object]],
+    saved_map: dict[str, dict[str, str]],
+) -> list[dict[str, object]]:
+    """Group scoped complaints into recurring (district, department, category) clusters."""
+    cluster_buckets: dict[tuple[str, str, str], list[dict[str, object]]] = defaultdict(list)
     for item in scoped:
-        key = (item["district"], item["department"], item["category"])
-        cluster_buckets[key].append(item)
+        cluster_buckets[(str(item["district"]), str(item["department"]), str(item["category"]))].append(item)
 
-    clusters: list[dict[str, Any]] = []
+    clusters: list[dict[str, object]] = []
     for (dist_name, dept_name, cat_name), items in cluster_buckets.items():
         repeat_items = [c for c in items if c.get("is_repeat")]
-        cumulative_reports = sum(int(c.get("repeat_count", 1)) for c in items)
-        unresolved = [c for c in items if c.get("status") != "Resolved"]
-
-        # Keep clusters with recurring signal or multiple filings
         if not repeat_items and len(items) < 2 and len(scoped) > 4:
             continue
 
+        cumulative_reports = sum(int(c.get("repeat_count", 1)) for c in items)  # type: ignore[arg-type]
+        unresolved = [c for c in items if c.get("status") != "Resolved"]
         action_id = f"PA::{dist_name}::{dept_name}::{cat_name}".replace(" ", "_")
         kb = NEUTRAL_HYPOTHESIS_LIBRARY.get(dept_name, NEUTRAL_HYPOTHESIS_LIBRARY["Public Works"])
-        priority, priority_explanation = _compute_priority(
-            cumulative_reports, len(unresolved), len(repeat_items)
-        )
-
+        priority, priority_explanation = _compute_priority(cumulative_reports, len(unresolved), len(repeat_items))
         saved = saved_map.get(action_id, {})
-        action_status = saved.get("status", "Pending Review")
 
         evidence = [
             {
-                "id": c["id"],
-                "title": c["title"],
-                "district": c["district"],
-                "status": c["status"],
-                "filed_date": c["filed_date"],
-                "repeat_count": int(c.get("repeat_count", 1)),
+                "id": c["id"], "title": c["title"], "district": c["district"],
+                "status": c["status"], "filed_date": c["filed_date"],
+                "repeat_count": int(c.get("repeat_count", 1)),  # type: ignore[arg-type]
             }
-            for c in sorted(items, key=lambda x: int(x.get("repeat_count", 1)), reverse=True)[:4]
+            for c in sorted(items, key=lambda x: int(x.get("repeat_count", 1)), reverse=True)[:4]  # type: ignore[arg-type]
         ]
 
         clusters.append(
             {
-                "action_id": action_id,
-                "district": dist_name,
-                "department": dept_name,
-                "category": cat_name,
+                "action_id": action_id, "district": dist_name, "department": dept_name, "category": cat_name,
                 "cluster_title": f"{cat_name} Cluster — {dist_name}",
-                "complaint_count": len(items),
-                "repeat_threads": len(repeat_items),
-                "cumulative_reports": cumulative_reports,
-                "unresolved_count": len(unresolved),
-                "hypothesis": kb["hypothesis"],
-                "verification_required": True,
+                "complaint_count": len(items), "repeat_threads": len(repeat_items),
+                "cumulative_reports": cumulative_reports, "unresolved_count": len(unresolved),
+                "hypothesis": kb["hypothesis"], "verification_required": True,
                 "disclaimer": "Possible hypothesis only — human officer verification required.",
-                "supporting_evidence": evidence,
-                "recommended_action": kb["action"],
-                "priority": priority,
-                "priority_explanation": priority_explanation,
-                "action_status": action_status,
+                "supporting_evidence": evidence, "recommended_action": kb["action"],
+                "priority": priority, "priority_explanation": priority_explanation,
+                "action_status": saved.get("status", "Pending Review"),
                 "officer_name": saved.get("officer_name", ""),
                 "review_note": saved.get("review_note", ""),
                 "reviewed_at": saved.get("reviewed_at", ""),
             }
         )
 
-    clusters.sort(
-        key=lambda cl: (cl["cumulative_reports"], cl["unresolved_count"], cl["complaint_count"]),
-        reverse=True,
-    )
-    top_clusters = clusters[:12]
+    clusters.sort(key=lambda cl: (int(cl["cumulative_reports"]), int(cl["unresolved_count"]), int(cl["complaint_count"])), reverse=True)  # type: ignore[arg-type]
+    return clusters[:12]
 
-    # 2. Frequently affected departments & services
-    dept_rollup: dict[str, dict[str, Any]] = defaultdict(
-        lambda: {"total": 0, "repeat": 0, "unresolved": 0, "services": defaultdict(int)}
-    )
+
+def _compute_affected_departments(scoped: list[dict[str, object]]) -> list[dict[str, str | int]]:
+    """Aggregate department volume, repeat count, and top affected category."""
+    totals: dict[str, int] = defaultdict(int)
+    repeats: dict[str, int] = defaultdict(int)
+    unresolved: dict[str, int] = defaultdict(int)
+    services: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+
     for c in scoped:
-        entry = dept_rollup[c["department"]]
-        entry["total"] += 1
+        dept = str(c["department"])
+        totals[dept] += 1
         if c.get("is_repeat"):
-            entry["repeat"] += 1
+            repeats[dept] += 1
         if c.get("status") != "Resolved":
-            entry["unresolved"] += 1
-        entry["services"][c["category"]] += 1
+            unresolved[dept] += 1
+        services[dept][str(c["category"])] += 1
 
-    affected_departments = []
-    for dept_name, stats in dept_rollup.items():
-        top_service = max(stats["services"].items(), key=lambda kv: kv[1])[0] if stats["services"] else "—"
-        affected_departments.append(
-            {
-                "department": dept_name,
-                "total": stats["total"],
-                "repeat": stats["repeat"],
-                "unresolved": stats["unresolved"],
-                "top_service": top_service,
-            }
-        )
-    affected_departments.sort(key=lambda d: (d["repeat"], d["total"]), reverse=True)
+    affected = [
+        {
+            "department": dept,
+            "total": count,
+            "repeat": repeats[dept],
+            "unresolved": unresolved[dept],
+            "top_service": max(services[dept].items(), key=lambda kv: kv[1])[0] if services[dept] else "—",
+        }
+        for dept, count in totals.items()
+    ]
+    affected.sort(key=lambda d: (int(d["repeat"]), int(d["total"])), reverse=True)
+    return affected
 
-    # 3. District-wise complaint trends across cycle date buckets
+
+def _compute_trend_and_intervention(
+    scoped: list[dict[str, object]],
+    top_clusters: list[dict[str, object]],
+) -> tuple[list[dict[str, str | int]], list[dict[str, str | int]]]:
+    """Compute cycle trend buckets and simulated before/after intervention trend."""
     buckets = [
         ("Nov 12–17", "2026-11-12", "2026-11-17"),
         ("Nov 18–22", "2026-11-18", "2026-11-22"),
         ("Nov 23–26", "2026-11-23", "2026-11-26"),
-        ("Nov 27–30", "2026-11-27", "2026-11-30"),
+        ("Nov 27+", "2026-11-27", "9999-12-31"),
     ]
-    trend_series = []
-    for label, start_d, end_d in buckets:
-        in_win = [c for c in scoped if start_d <= c.get("filed_date", "") <= end_d]
-        trend_series.append(
-            {
-                "label": label,
-                "total": len(in_win),
-                "repeat": sum(1 for c in in_win if c.get("is_repeat")),
-                "resolved": sum(1 for c in in_win if c.get("status") == "Resolved"),
-            }
-        )
-
-    # 4. Before vs. After Intervention Demo Trend
-    total_repeat_baseline = sum(cl["cumulative_reports"] for cl in top_clusters) or 10
-    accepted_or_active = sum(
-        1 for cl in top_clusters if cl["action_status"] in ("Accepted", "In Implementation", "Completed")
-    )
-    completed_count = sum(1 for cl in top_clusters if cl["action_status"] == "Completed")
-    # Conservative illustrative reduction strictly labeled as simulated projection
-    reduction_factor = min(0.45, accepted_or_active * 0.06 + completed_count * 0.08)
-
-    intervention_trend = [
+    trend_series: list[dict[str, str | int]] = [
         {
-            "stage": "Pre-Intervention Cycle",
-            "before_count": total_repeat_baseline,
-            "after_count": total_repeat_baseline,
-        },
-        {
-            "stage": "Early Action (+15d Demo)",
-            "before_count": total_repeat_baseline,
-            "after_count": max(1, round(total_repeat_baseline * (1 - reduction_factor * 0.55))),
-        },
-        {
-            "stage": "Post-Intervention (+30d Demo)",
-            "before_count": total_repeat_baseline,
-            "after_count": max(1, round(total_repeat_baseline * (1 - reduction_factor))),
-        },
+            "label": label,
+            "total": len(win := [c for c in scoped if start_d <= str(c.get("filed_date", "")) <= end_d]),
+            "repeat": sum(1 for c in win if c.get("is_repeat")),
+            "resolved": sum(1 for c in win if c.get("status") == "Resolved"),
+        }
+        for label, start_d, end_d in buckets
     ]
+
+    baseline = sum(int(cl["cumulative_reports"]) for cl in top_clusters) or 10  # type: ignore[arg-type]
+    accepted = sum(1 for cl in top_clusters if cl["action_status"] in ("Accepted", "In Implementation", "Completed"))
+    completed = sum(1 for cl in top_clusters if cl["action_status"] == "Completed")
+    reduction = min(0.45, accepted * 0.06 + completed * 0.08)
+
+    intervention_trend: list[dict[str, str | int]] = [
+        {"stage": "Pre-Intervention Cycle", "before_count": baseline, "after_count": baseline},
+        {"stage": "Early Action (+15d Demo)", "before_count": baseline, "after_count": max(1, round(baseline * (1 - reduction * 0.55)))},
+        {"stage": "Post-Intervention (+30d Demo)", "before_count": baseline, "after_count": max(1, round(baseline * (1 - reduction)))},
+    ]
+    return trend_series, intervention_trend
+
+
+def analyze_root_causes(
+    complaints: list[dict[str, object]],
+    saved_actions: dict[str, dict[str, str]] | None = None,
+    district: str | None = None,
+) -> dict[str, object]:
+    """Run district-wise or state-wide root cause & intervention analytics."""
+    scope_district = None if not district or district == "all" else district.strip()
+    scoped = [c for c in complaints if c.get("district") == scope_district] if scope_district else list(complaints)
+
+    top_clusters = _build_complaint_clusters(scoped, saved_actions or {})
+    affected_departments = _compute_affected_departments(scoped)
+    trend_series, intervention_trend = _compute_trend_and_intervention(scoped, top_clusters)
 
     status_counts = {
-        "Pending Review": sum(1 for cl in top_clusters if cl["action_status"] == "Pending Review"),
-        "Accepted": sum(1 for cl in top_clusters if cl["action_status"] == "Accepted"),
-        "In Implementation": sum(1 for cl in top_clusters if cl["action_status"] == "In Implementation"),
-        "Completed": sum(1 for cl in top_clusters if cl["action_status"] == "Completed"),
-        "Rejected": sum(1 for cl in top_clusters if cl["action_status"] == "Rejected"),
+        st: sum(1 for cl in top_clusters if cl["action_status"] == st)
+        for st in ("Pending Review", "Accepted", "In Implementation", "Completed", "Rejected")
     }
 
     return {

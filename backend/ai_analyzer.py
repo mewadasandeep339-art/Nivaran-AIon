@@ -307,41 +307,20 @@ def _compute_cosine_similarities(query_text: str, corpus_texts: list[str]) -> tu
     return scores, "pure-python bilingual token + char-trigram cosine fallback"
 
 
-def analyze_complaint_text(
-    description: str,
-    existing_complaints: list[dict[str, Any]],
-    district: str | None = None,
-    exclude_complaint_id: str | None = None,
-) -> dict[str, Any]:
-    """
-    Analyze Hindi or English complaint text:
-      - Detect language
-      - Rank departments & categories with explainable evidence
-      - Extract keywords
-      - Detect similar complaints via embeddings / TF-IDF cosine similarity
-      - Generate short summary
-      - Flag low-confidence predictions for human review
-    """
-    text = description.strip()
-    detected_language = detect_text_language(text)
-    keywords = extract_keywords(text, top_k=6)
-    tokens_set = set(tokenize_bilingual(text))
-    lower_text = text.lower()
-
-    # 1. Score departments via prototype cosine similarity + matched domain anchor terms
+def _score_departments(text: str, tokens_set: set[str], lower_text: str) -> tuple[list[dict[str, object]], str]:
+    """Score candidate departments using lexical anchor signals and cosine similarity."""
     dept_names = list(DEPARTMENT_PROFILES.keys())
-    prototype_texts = [DEPARTMENT_PROFILES[name]["prototype"] for name in dept_names]
+    prototype_texts = [str(DEPARTMENT_PROFILES[name]["prototype"]) for name in dept_names]
     proto_sims, similarity_engine = _compute_cosine_similarities(text, prototype_texts)
 
-    dept_candidates: list[dict[str, Any]] = []
+    candidates: list[dict[str, object]] = []
     for idx, dept_name in enumerate(dept_names):
         terms = DEPARTMENT_PROFILES[dept_name]["terms"]
         matched_terms = sorted(t for t in terms if t in tokens_set or t in lower_text)
         lexical_score = min(1.0, len(matched_terms) / 3.0)
         semantic_score = proto_sims[idx] if idx < len(proto_sims) else 0.0
         combined = round(min(0.98, 0.58 * lexical_score + 0.42 * min(1.0, semantic_score * 1.9)), 2)
-
-        dept_candidates.append(
+        candidates.append(
             {
                 "department": dept_name,
                 "confidence": combined,
@@ -349,51 +328,51 @@ def analyze_complaint_text(
                 "prototype_similarity": round(semantic_score, 3),
             }
         )
+    candidates.sort(key=lambda d: float(d["confidence"]), reverse=True)
+    return candidates, similarity_engine
 
-    dept_candidates.sort(key=lambda d: d["confidence"], reverse=True)
-    top_dept = dept_candidates[0]
-    runner_up = dept_candidates[1] if len(dept_candidates) > 1 else {"confidence": 0.0, "department": ""}
-    confidence_margin = round(top_dept["confidence"] - runner_up["confidence"], 2)
 
-    # 2. Predict category inside top department
-    cat_map = DEPARTMENT_PROFILES[top_dept["department"]]["categories"]
+def _predict_category(top_dept: dict[str, object], tokens_set: set[str], lower_text: str) -> tuple[str, list[str], float]:
+    """Predict best-fitting category inside the winning department."""
+    cat_map: dict[str, list[str]] = DEPARTMENT_PROFILES[str(top_dept["department"])]["categories"]  # type: ignore[assignment]
     best_category = next(iter(cat_map.keys()))
-    best_cat_hits: list[str] = []
-    best_cat_score = -1.0
+    best_hits: list[str] = []
+    best_score = -1
 
     for cat_name, cat_terms in cat_map.items():
         hits = sorted(t for t in cat_terms if t in tokens_set or t in lower_text)
-        score = len(hits)
-        if score > best_cat_score:
-            best_cat_score = score
+        if len(hits) > best_score:
+            best_score = len(hits)
             best_category = cat_name
-            best_cat_hits = hits
+            best_hits = hits
 
-    category_confidence = round(
-        min(0.96, max(0.32, top_dept["confidence"] * 0.8 + (0.15 if best_cat_hits else 0.0))),
-        2,
-    )
+    confidence = round(min(0.96, max(0.32, float(top_dept["confidence"]) * 0.8 + (0.15 if best_hits else 0.0))), 2)
+    return best_category, best_hits, confidence
 
-    # 3. Find similar complaints in SQLite corpus
-    candidates = [
-        c for c in existing_complaints
-        if not (exclude_complaint_id and c.get("id") == exclude_complaint_id)
-    ]
+
+def _find_similar_complaints(
+    text: str,
+    tokens_set: set[str],
+    existing_complaints: list[dict[str, object]],
+    district: str | None,
+    exclude_complaint_id: str | None,
+) -> list[dict[str, object]]:
+    """Rank similar existing complaints by cosine similarity and token overlap."""
+    candidates = [c for c in existing_complaints if not (exclude_complaint_id and c.get("id") == exclude_complaint_id)]
     corpus_texts = [
         f"{c.get('title', '')} {c.get('description', '')} {c.get('category', '')} {c.get('department', '')}"
         for c in candidates
     ]
     corpus_sims, _ = _compute_cosine_similarities(text, corpus_texts)
 
-    similar_list: list[dict[str, Any]] = []
+    similar: list[dict[str, object]] = []
     for idx, item in enumerate(candidates):
         sim = corpus_sims[idx] if idx < len(corpus_sims) else 0.0
-        # Slight same-district context signal kept transparent in explanation
         same_district = bool(district and district != "all" and item.get("district") == district)
         item_tokens = set(tokenize_bilingual(f"{item.get('title', '')} {item.get('description', '')}"))
         overlap = sorted(tokens_set.intersection(item_tokens))[:5]
         if sim >= 0.16 or len(overlap) >= 2:
-            similar_list.append(
+            similar.append(
                 {
                     "id": item["id"],
                     "title": item["title"],
@@ -406,44 +385,66 @@ def analyze_complaint_text(
                     "overlapping_keywords": overlap,
                 }
             )
+    similar.sort(key=lambda s: (float(s["similarity_score"]), 1 if s["same_district"] else 0), reverse=True)
+    return similar[:4]
 
-    similar_list.sort(key=lambda s: (s["similarity_score"], 1 if s["same_district"] else 0), reverse=True)
-    top_similar = similar_list[:4]
 
-    # 4. Low-confidence human review decision
-    needs_human_review = False
-    review_reasons: list[str] = []
+def _evaluate_human_review(
+    top_dept: dict[str, object],
+    runner_up: dict[str, object],
+) -> tuple[bool, list[str]]:
+    """Flag low-confidence or ambiguous triage predictions for human officer review."""
+    reasons: list[str] = []
+    top_conf = float(top_dept["confidence"])
+    runner_conf = float(runner_up["confidence"])
 
-    if top_dept["confidence"] < LOW_CONFIDENCE_THRESHOLD:
-        needs_human_review = True
-        review_reasons.append(
-            f"Top department confidence ({int(top_dept['confidence'] * 100)}%) is below the {int(LOW_CONFIDENCE_THRESHOLD * 100)}% threshold."
-        )
-    if confidence_margin < AMBIGUOUS_MARGIN_THRESHOLD and runner_up["confidence"] > 0.25:
-        needs_human_review = True
-        review_reasons.append(
-            f"Close ambiguity between {top_dept['department']} ({int(top_dept['confidence'] * 100)}%) and {runner_up['department']} ({int(runner_up['confidence'] * 100)}%)."
+    if top_conf < LOW_CONFIDENCE_THRESHOLD:
+        reasons.append(f"Top department confidence ({int(top_conf * 100)}%) is below the {int(LOW_CONFIDENCE_THRESHOLD * 100)}% threshold.")
+    if round(top_conf - runner_conf, 2) < AMBIGUOUS_MARGIN_THRESHOLD and runner_conf > 0.25:
+        reasons.append(
+            f"Close ambiguity between {top_dept['department']} ({int(top_conf * 100)}%) and {runner_up['department']} ({int(runner_conf * 100)}%)."
         )
     if not top_dept["matched_terms"]:
-        needs_human_review = True
-        review_reasons.append("No clear domain anchor keywords matched; manual department triage recommended.")
+        reasons.append("No clear domain anchor keywords matched; manual department triage recommended.")
+    return bool(reasons), reasons
 
-    # 5. Build explainable summary & rationale
-    summary = generate_short_summary(text, top_dept["department"], best_category, district)
 
+def analyze_complaint_text(
+    description: str,
+    existing_complaints: list[dict[str, object]],
+    district: str | None = None,
+    exclude_complaint_id: str | None = None,
+) -> dict[str, object]:
+    """Orchestrate bilingual complaint triage, similarity search, explainability, and review flagging."""
+    text = description.strip()
+    detected_language = detect_text_language(text)
+    keywords = extract_keywords(text, top_k=6)
+    tokens_set = set(tokenize_bilingual(text))
+    lower_text = text.lower()
+
+    dept_candidates, similarity_engine = _score_departments(text, tokens_set, lower_text)
+    top_dept = dept_candidates[0]
+    runner_up = dept_candidates[1] if len(dept_candidates) > 1 else {"confidence": 0.0, "department": ""}
+
+    best_category, best_cat_hits, category_confidence = _predict_category(top_dept, tokens_set, lower_text)
+    top_similar = _find_similar_complaints(text, tokens_set, existing_complaints, district, exclude_complaint_id)
+    needs_human_review, review_reasons = _evaluate_human_review(top_dept, runner_up)
+
+    matched_terms: list[str] = top_dept["matched_terms"]  # type: ignore[assignment]
+    top_dept_name = str(top_dept["department"])
     explainability = [
         (
-            f"Matched domain signals for {top_dept['department']}: {', '.join(top_dept['matched_terms'])}."
-            if top_dept["matched_terms"]
+            f"Matched domain signals for {top_dept_name}: {', '.join(matched_terms)}."
+            if matched_terms
             else f"No direct lexical anchor matched; relied on text similarity ({top_dept['prototype_similarity']})."
         ),
         (
             f"Category '{best_category}' selected via terms: {', '.join(best_cat_hits)}."
             if best_cat_hits
-            else f"Defaulted to primary category '{best_category}' inside {top_dept['department']}."
+            else f"Defaulted to primary category '{best_category}' inside {top_dept_name}."
         ),
         (
-            f"Found {len(top_similar)} similar demo complaint(s) (top cosine similarity: {int(top_similar[0]['similarity_score'] * 100)}%)."
+            f"Found {len(top_similar)} similar demo complaint(s) (top cosine similarity: {int(float(top_similar[0]['similarity_score']) * 100)}%)."
             if top_similar
             else "No closely matching complaints met the similarity threshold in current demo records."
         ),
@@ -451,12 +452,12 @@ def analyze_complaint_text(
 
     return {
         "detected_language": detected_language,
-        "suggested_department": top_dept["department"],
+        "suggested_department": top_dept_name,
         "department_confidence": top_dept["confidence"],
         "suggested_category": best_category,
         "category_confidence": category_confidence,
         "keywords": keywords,
-        "summary": summary,
+        "summary": generate_short_summary(text, top_dept_name, best_category, district),
         "similar_complaints": top_similar,
         "department_candidates": dept_candidates[:3],
         "explainability": explainability,

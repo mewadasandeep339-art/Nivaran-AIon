@@ -10,17 +10,22 @@ from __future__ import annotations
 
 import re
 from datetime import date
-from typing import Any, Literal, Optional
+from typing import Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 try:
     from .database import MP_DEPARTMENTS, MP_DISTRICTS
+    from .security import SAFE_ID_RE, strip_control_chars
 except ImportError:
     from database import MP_DEPARTMENTS, MP_DISTRICTS
+    from security import SAFE_ID_RE, strip_control_chars
 
-VALID_DISTRICT_NAMES = {d["name"] for d in MP_DISTRICTS}
-VALID_DEPARTMENT_NAMES = {d["name"] for d in MP_DEPARTMENTS}
+VALID_DISTRICT_NAMES = {str(d["name"]) for d in MP_DISTRICTS}
+VALID_DEPARTMENT_NAMES = {str(d["name"]) for d in MP_DEPARTMENTS}
+DEPARTMENT_CATEGORY_MAP: dict[str, set[str]] = {
+    str(d["name"]): set(d["categories"]) for d in MP_DEPARTMENTS
+}
 VALID_STATUSES = ("Pending", "In Progress", "Escalated", "Resolved")
 VALID_PRIORITIES = ("Low", "Medium", "High")
 VALID_LANGUAGES = ("English", "Hindi")
@@ -78,10 +83,17 @@ class ComplaintCreate(BaseModel):
     @field_validator("category", "description")
     @classmethod
     def validate_non_empty_text(cls, value: str) -> str:
-        cleaned = value.strip()
+        cleaned = strip_control_chars(value)
         if not cleaned:
             raise ValueError("Field cannot be empty or whitespace only.")
         return cleaned
+
+    @model_validator(mode="after")
+    def validate_category_for_department(self) -> "ComplaintCreate":
+        allowed = DEPARTMENT_CATEGORY_MAP.get(self.department, set())
+        if allowed and self.category not in allowed:
+            raise ValueError(f"Unknown category '{self.category}' for department '{self.department}'.")
+        return self
 
     @field_validator("filed_date")
     @classmethod
@@ -99,7 +111,7 @@ class ComplaintCreate(BaseModel):
     def validate_citizen_name(cls, value: Optional[str]) -> Optional[str]:
         if value is None:
             return None
-        cleaned = value.strip()
+        cleaned = strip_control_chars(value)
         if not cleaned:
             return None
         if len(cleaned) < 2:
@@ -125,16 +137,40 @@ class ComplaintStatusUpdate(BaseModel):
 
     status: Literal["Pending", "In Progress", "Escalated", "Resolved"]
     action_note: Optional[str] = Field(default=None, max_length=300)
-    officer_role: str = Field(default="District Nodal Officer (Demo)", max_length=100)
+    officer_role: str = Field(default="District Nodal Officer (Demo)", min_length=2, max_length=100)
+
+    @field_validator("action_note", "officer_role")
+    @classmethod
+    def clean_status_text(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = strip_control_chars(value)
+        return cleaned or None
 
 
 class OfficerActionCreate(BaseModel):
     """Payload to log a standalone officer action or preventive note."""
 
-    complaint_id: str = Field(..., min_length=4, max_length=40)
+    complaint_id: str = Field(..., min_length=3, max_length=40)
     action_type: str = Field(..., min_length=2, max_length=80)
     action_note: str = Field(..., min_length=4, max_length=300)
-    officer_role: str = Field(default="District Nodal Officer (Demo)", max_length=100)
+    officer_role: str = Field(default="District Nodal Officer (Demo)", min_length=2, max_length=100)
+
+    @field_validator("complaint_id")
+    @classmethod
+    def validate_action_complaint_id(cls, value: str) -> str:
+        cleaned = strip_control_chars(value)
+        if not SAFE_ID_RE.fullmatch(cleaned):
+            raise ValueError("Invalid complaint_id format.")
+        return cleaned
+
+    @field_validator("action_type", "action_note", "officer_role")
+    @classmethod
+    def clean_action_fields(cls, value: str) -> str:
+        cleaned = strip_control_chars(value)
+        if len(cleaned) < 2:
+            raise ValueError("Action fields cannot be empty.")
+        return cleaned
 
 
 class OfficerActionOut(BaseModel):
@@ -205,10 +241,23 @@ class AIAnalysisRequest(BaseModel):
     @field_validator("description")
     @classmethod
     def validate_ai_description(cls, value: str) -> str:
-        cleaned = value.strip()
+        cleaned = strip_control_chars(value)
         if len(cleaned) < 6:
             raise ValueError("Please provide at least 6 characters for AI analysis.")
         return cleaned
+
+    @field_validator("district")
+    @classmethod
+    def validate_ai_district(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = strip_control_chars(value)
+        if not cleaned or cleaned.lower() == "all":
+            return None
+        normalized = "Agar Malwa" if cleaned == "Agar-Malwa" else cleaned
+        if normalized not in VALID_DISTRICT_NAMES:
+            raise ValueError(f"Unknown Madhya Pradesh district: '{value}'.")
+        return normalized
 
 
 class SimilarComplaintOut(BaseModel):
@@ -292,10 +341,15 @@ class PreventiveActionReviewRequest(BaseModel):
     department: str = Field(default="General", max_length=80)
     category: str = Field(default="General", max_length=80)
 
+    @field_validator("officer_name", "review_note", "district", "department", "category")
+    @classmethod
+    def validate_review_fields(cls, value: str) -> str:
+        return strip_control_chars(value)
+
     @field_validator("officer_name")
     @classmethod
     def validate_officer_name(cls, value: str) -> str:
-        cleaned = value.strip()
+        cleaned = strip_control_chars(value)
         if len(cleaned) < 2:
             raise ValueError("Authorized officer name must be at least 2 characters.")
         return cleaned
@@ -306,7 +360,7 @@ class RootCauseAnalyticsOut(BaseModel):
     is_demo_data: bool
     ethical_notice: str
     clusters: list[RootCauseClusterOut]
-    affected_departments: list[dict[str, Any]]
-    trend_series: list[dict[str, Any]]
-    intervention_trend: list[dict[str, Any]]
+    affected_departments: list[dict[str, str | int]]
+    trend_series: list[dict[str, str | int]]
+    intervention_trend: list[dict[str, str | int]]
     action_status_counts: dict[str, int]
